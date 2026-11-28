@@ -1,4 +1,4 @@
-import { applyTheme, THEMES } from 'family-hub-theme';
+import { THEMES } from 'family-hub-theme';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -9,6 +9,7 @@ import SourceList from '../settings/SourceList';
 import ColorInput from '../settings/ColorInput';
 import { usePageTitle } from '../pageTitle';
 import { getMe, getPeople, getSources, setFamilyColor, setWallTheme, type Person, type Source } from '../settings/settingsApi';
+import { useApplyTheme } from '../useApplyTheme';
 
 type State =
     | { kind: 'loading' }
@@ -22,6 +23,7 @@ export default function SettingsPage() {
     const [adding, setAdding] = useState(false);
     const [hubUrl, setHubUrl] = useState<string | null>(null);
 
+    const applyTheme = useApplyTheme();
     const load = useCallback(() => {
         (async () => {
             try {
@@ -46,7 +48,7 @@ export default function SettingsPage() {
                     ? { kind: 'blocked', code } : { kind: 'blocked', code: 'other', message: errorMessage(err) });
             }
         })();
-    }, []);
+    }, [applyTheme]);
 
     useEffect(() => {
         load();
