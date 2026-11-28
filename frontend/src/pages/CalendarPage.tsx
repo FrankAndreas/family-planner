@@ -1,3 +1,4 @@
+import { applyTheme } from 'family-hub-theme';
 import { useCallback, useEffect, useState } from 'react';
 import { addDays, addMonths, startOfDay } from 'date-fns';
 import { useLocation, useSearchParams } from 'react-router-dom';
@@ -45,7 +46,11 @@ export default function CalendarPage() {
     const { occurrences, calendars, failed, loadedAt } = useCalendarData(view, day, refreshMs);
 
     useEffect(() => {
-        fetchConfig().then((config) => applyLanguage(config.language)).catch(() => {});
+        fetchConfig().then((config) => {
+            applyLanguage(config.language);
+            // The wall has no login: the family's wall theme, not a person's
+            applyTheme(config.wall_theme);
+        }).catch(() => {});
     }, []);
 
     const go = useCallback((next: { view?: View; day?: Date | null }) => {

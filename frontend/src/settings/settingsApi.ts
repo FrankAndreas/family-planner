@@ -12,7 +12,7 @@ export type Source = {
     last_error: string | null;
     calendars: SourceCalendar[];
 };
-export type Person = { id: number; name: string; color: string | null; role?: string; language?: string | null };
+export type Person = { id: number; name: string; color: string | null; role?: string; language?: string | null; theme?: string };
 export type NewSource =
     | { kind: 'google_ical'; name: string; url: string }
     | { kind: 'icloud_caldav'; name: string; apple_id: string; password: string };
@@ -32,3 +32,5 @@ export const syncSource = async (id: number) => (await api.post<Source>(`/api/so
 export const changeCalendar = async (id: number, body: Partial<Pick<SourceCalendar, 'person_id' | 'color' | 'visible' | 'enabled'>>) =>
     (await api.patch<SourceCalendar>(`/api/calendars/${id}`, body)).data;
 export const setFamilyColor = async (family_color: string) => (await api.patch('/api/settings', { family_color })).data;
+// The wall's look (family-hub-theme): the wall has no login, so the family picks one for it
+export const setWallTheme = async (wall_theme: string) => (await api.patch('/api/settings', { wall_theme })).data;

@@ -19,6 +19,7 @@ const en: typeof de = {
         // On phones, where the five views have to fit next to «Heute»
         viewsShort: { day: 'Day', '3day': '3D', week: 'Wk', month: 'Mo', agenda: 'List' },
     },
+    themes: { aurora: 'Aurora' },
     settings: {
         title: 'Settings',
         back: 'Calendar',
@@ -61,6 +62,7 @@ const en: typeof de = {
         colorReset: 'Person\'s colour',
         visible: 'Show',
         familyColor: 'Colour for "Family"',
+        wallTheme: 'Wall design',
         hubNote: 'People, their colours, language and PIN are in the family hub.',
         toHub: 'To the family hub',
     },

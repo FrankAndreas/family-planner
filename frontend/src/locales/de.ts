@@ -17,6 +17,7 @@ const de = {
         // On phones, where the five views have to fit next to «Heute»
         viewsShort: { day: 'Tag', '3day': '3T', week: 'Wo', month: 'Mo', agenda: 'Liste' },
     },
+    themes: { aurora: 'Aurora' },
     settings: {
         title: 'Einstellungen',
         back: 'Kalender',
@@ -59,6 +60,7 @@ const de = {
         colorReset: 'Farbe der Person',
         visible: 'Anzeigen',
         familyColor: 'Farbe für «Familie»',
+        wallTheme: 'Design der Wand',
         hubNote: 'Personen, ihre Farben, Sprache und PIN sind im Familien-Hub.',
         toHub: 'Zum Familien-Hub',
     },
