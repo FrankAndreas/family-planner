@@ -83,6 +83,7 @@ def _apply(db: Session, people: list[hub.HubPerson]) -> None:
         row.role = models.Role.from_hub(person.role)
         row.color = person.color
         row.language = person.language if person.language in ("de", "en") else None
+        row.theme = person.theme
         row.is_active = True
         listed.add(person.id)
     for hub_id, row in rows.items():
