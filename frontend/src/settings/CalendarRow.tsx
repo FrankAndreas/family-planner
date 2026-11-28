@@ -16,7 +16,7 @@ export default function CalendarRow({ calendar, people, familyColor, canEnable, 
     const person = people.find((p) => p.id === calendar.person_id);
     const color = calendar.color ?? person?.color ?? familyColor;
     return (
-        <li className="flex flex-wrap items-center gap-3 border-t border-white/5 py-2">
+        <li className="flex flex-wrap items-center gap-3 border-t border-line py-2">
             {canEnable && (
                 <label className="flex min-h-12 items-center gap-2">
                     <input type="checkbox" className="h-5 w-5" checked={calendar.enabled}
@@ -25,22 +25,22 @@ export default function CalendarRow({ calendar, people, familyColor, canEnable, 
                 </label>
             )}
             <span className="min-w-32 flex-1 text-base">{calendar.name}</span>
-            <label className="text-sm text-slate-400">
+            <label className="text-sm text-muted">
                 {t('settings.whose')}
-                <select className="ml-2 min-h-12 rounded-lg border border-slate-500 bg-slate-800 px-2 text-base text-slate-100"
+                <select className="ml-2 min-h-12 rounded-lg border border-line-strong bg-field px-2 text-base text-ink"
                         value={calendar.person_id ?? ''} disabled={!calendar.enabled}
                         onChange={(e) => onChange({ person_id: e.target.value ? Number(e.target.value) : null })}>
                     <option value="">{t('settings.family')}</option>
                     {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
             </label>
-            <label className="flex items-center gap-2 text-sm text-slate-400">
+            <label className="flex items-center gap-2 text-sm text-muted">
                 {t('settings.color')}
                 <ColorInput value={color} disabled={!calendar.enabled} label={t('settings.color')}
                             onCommit={(next) => onChange({ color: next })} />
             </label>
             {calendar.color && (
-                <button type="button" className="min-h-12 rounded-lg bg-white/5 px-3 text-sm" onClick={() => onChange({ color: null })}>
+                <button type="button" className="min-h-12 rounded-lg bg-hover px-3 text-sm" onClick={() => onChange({ color: null })}>
                     {t('settings.colorReset')}
                 </button>
             )}

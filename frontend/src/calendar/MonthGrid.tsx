@@ -13,9 +13,9 @@ export default function MonthGrid({ day, occurrences, calendars, onOpenDay }: Pr
     const grid = monthGrid(day);
     return (
         <div className="flex h-full flex-col">
-            <div className="grid grid-cols-7 border-b border-white/10">
+            <div className="grid grid-cols-7 border-b border-line">
                 {grid[0].map((d) => (
-                    <div key={d.toISOString()} className="px-2 py-1 text-base font-semibold text-slate-400">
+                    <div key={d.toISOString()} className="px-2 py-1 text-base font-semibold text-muted">
                         {format(d, 'EEEEEE', { locale })}
                     </div>
                 ))}
@@ -25,9 +25,9 @@ export default function MonthGrid({ day, occurrences, calendars, onOpenDay }: Pr
                     const here = occurrences.filter((o) => onDay(o, d));
                     return (
                         <button key={d.toISOString()} type="button" data-testid="month-day" onClick={() => onOpenDay(d)}
-                                className={`flex min-h-0 flex-col overflow-hidden border-b border-l border-white/10 p-1 text-left
-                                    ${isSameMonth(d, day) ? '' : 'opacity-40'} ${isToday(d) ? 'bg-white/5' : ''}`}>
-                            <span className={`text-base font-semibold ${isToday(d) ? 'text-rose-400' : 'text-slate-300'}`}>
+                                className={`flex min-h-0 flex-col overflow-hidden border-b border-l border-line p-1 text-left
+                                    ${isSameMonth(d, day) ? '' : 'opacity-40'} ${isToday(d) ? 'bg-hover' : ''}`}>
+                            <span className={`text-base font-semibold ${isToday(d) ? 'text-danger' : 'text-ink'}`}>
                                 {format(d, 'd')}
                             </span>
                             {here.slice(0, PER_DAY).map((o) => (
@@ -36,7 +36,7 @@ export default function MonthGrid({ day, occurrences, calendars, onOpenDay }: Pr
                                     <span className="truncate">{o.title}</span>
                                 </span>
                             ))}
-                            {here.length > PER_DAY && <span className="text-sm text-slate-400">+{here.length - PER_DAY}</span>}
+                            {here.length > PER_DAY && <span className="text-sm text-muted">+{here.length - PER_DAY}</span>}
                         </button>
                     );
                 })}

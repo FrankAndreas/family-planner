@@ -54,11 +54,11 @@ export default function SettingsPage() {
     }, [load]);
 
     const header = (
-        <header className="flex items-center gap-3 border-b border-white/10 px-4 py-3">
-            <Link to="/" className="flex min-h-12 items-center rounded-lg bg-white/5 px-3">‹ {t('settings.back')}</Link>
+        <header className="flex items-center gap-3 border-b border-line px-4 py-3">
+            <Link to="/" className="flex min-h-12 items-center rounded-lg bg-hover px-3">‹ {t('settings.back')}</Link>
             <h1 className="flex-1 text-xl">{t('settings.title')}</h1>
             {state.kind === 'ready' && (
-                <button type="button" className="min-h-12 rounded-lg bg-white/5 px-3" onClick={() => void goToHubLogout()}>
+                <button type="button" className="min-h-12 rounded-lg bg-hover px-3" onClick={() => void goToHubLogout()}>
                     {t('settings.logout')}
                 </button>
             )}
@@ -76,7 +76,7 @@ export default function SettingsPage() {
                         <button type="button" className="btn-primary min-h-12" onClick={load}>{t('settings.retry')}</button>
                     )}
                     {(state.code === 'no_access' || state.code === 'parents_only') && (
-                        <button type="button" className="min-h-12 rounded-lg bg-white/5 px-4" onClick={() => void goToHubLogout()}>
+                        <button type="button" className="min-h-12 rounded-lg bg-hover px-4" onClick={() => void goToHubLogout()}>
                             {t('settings.otherLogin')}
                         </button>
                     )}
@@ -91,7 +91,7 @@ export default function SettingsPage() {
             {header}
             <main className="mx-auto max-w-4xl space-y-6 p-4">
                 {failing && (
-                    <p role="status" className="rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 text-base text-amber-300">
+                    <p role="status" className="rounded-lg border border-warning/50 bg-warning/10 p-3 text-base text-warning">
                         {t('settings.failingBanner')}
                     </p>
                 )}
@@ -117,9 +117,9 @@ export default function SettingsPage() {
                             {THEMES.map((theme) => <option key={theme} value={theme}>{t(`themes.${theme}`, { defaultValue: theme })}</option>)}
                         </select>
                     </label>}
-                    <p className="text-sm text-slate-400">
+                    <p className="text-sm text-muted">
                         {t('settings.hubNote')}{' '}
-                        {hubUrl && <a className="text-indigo-300 underline" href={hubUrl}>{t('settings.toHub')}</a>}
+                        {hubUrl && <a className="text-accent-3 underline" href={hubUrl}>{t('settings.toHub')}</a>}
                     </p>
                 </section>
             </main>

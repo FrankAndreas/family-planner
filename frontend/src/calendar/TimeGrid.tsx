@@ -53,16 +53,16 @@ export default function TimeGrid({ days, occurrences, calendars, onOpen, scrollK
 
     return (
         <div className="flex h-full min-h-0 flex-col">
-            <div className="grid border-b border-white/10" style={{ gridTemplateColumns: columns }}>
+            <div className="grid border-b border-line" style={{ gridTemplateColumns: columns }}>
                 <div />
                 {days.map((day) => (
                     <div key={day.toISOString()} data-testid="day-header"
-                         className={`px-2 py-1 text-base font-semibold ${isToday(day) ? 'text-rose-400' : 'text-slate-300'}`}>
+                         className={`px-2 py-1 text-base font-semibold ${isToday(day) ? 'text-danger' : 'text-ink'}`}>
                         {format(day, 'EEEEEE d', { locale })}
                     </div>
                 ))}
             </div>
-            <div data-testid="allday-bars" className="relative grid border-b border-white/10"
+            <div data-testid="allday-bars" className="relative grid border-b border-line"
                  style={{ gridTemplateColumns: columns, minHeight: barRows ? barRows * BAR_PX + 8 : 8 }}>
                 {bars.map(({ o, startCol, span, row }) => {
                     const colors = colorsOf(o, calendars);
@@ -75,7 +75,7 @@ export default function TimeGrid({ days, occurrences, calendars, onOpen, scrollK
                                     top: row * BAR_PX + 4, height: BAR_PX - 4, backgroundColor: fill(colors[0]),
                                 }}>
                             <Stripes colors={colors} />
-                            <span className="truncate px-2 py-1 text-lg font-medium text-slate-50">{o.title}</span>
+                            <span className="truncate px-2 py-1 text-lg font-medium text-ink">{o.title}</span>
                         </button>
                     );
                 })}
@@ -85,7 +85,7 @@ export default function TimeGrid({ days, occurrences, calendars, onOpen, scrollK
                 <div className="relative grid" style={{ gridTemplateColumns: columns, height: 24 * HOUR_PX }}>
                     <div className="relative">
                         {Array.from({ length: 24 }, (_, hour) => (
-                            <div key={hour} className="absolute right-2 text-sm text-slate-400"
+                            <div key={hour} className="absolute right-2 text-sm text-muted"
                                  style={{ top: hour * HOUR_PX - 8 }}>
                                 {hour > 0 ? `${String(hour).padStart(2, '0')}:00` : ''}
                             </div>
@@ -93,8 +93,8 @@ export default function TimeGrid({ days, occurrences, calendars, onOpen, scrollK
                     </div>
                     {days.map((day) => (
                         <div key={day.toISOString()}
-                             className={`relative border-l border-white/10 ${isToday(day) ? 'bg-white/5' : ''}`}
-                             style={{ backgroundImage: `repeating-linear-gradient(to bottom, rgba(255,255,255,0.06) 0 1px, transparent 1px ${HOUR_PX}px)` }}>
+                             className={`relative border-l border-line ${isToday(day) ? 'bg-hover' : ''}`}
+                             style={{ backgroundImage: `repeating-linear-gradient(to bottom, var(--fh-line) 0 1px, transparent 1px ${HOUR_PX}px)` }}>
                             {layoutTimed(occurrences, day).map(({ o, top, height, col, cols }) => {
                                 const colors = colorsOf(o, calendars);
                                 return (
@@ -109,8 +109,8 @@ export default function TimeGrid({ days, occurrences, calendars, onOpen, scrollK
                                             }}>
                                         <Stripes colors={colors} />
                                         <span className="flex min-w-0 flex-col px-2 py-0.5">
-                                            <span className="truncate text-lg font-medium leading-tight text-slate-50">{o.title}</span>
-                                            <span className="truncate text-sm text-slate-300">
+                                            <span className="truncate text-lg font-medium leading-tight text-ink">{o.title}</span>
+                                            <span className="truncate text-sm text-ink">
                                                 {format(new Date(o.start), 'HH:mm')}–{format(new Date(o.end), 'HH:mm')}
                                             </span>
                                         </span>
@@ -118,7 +118,7 @@ export default function TimeGrid({ days, occurrences, calendars, onOpen, scrollK
                                 );
                             })}
                             {isSameDay(day, now) && (
-                                <div className="pointer-events-none absolute inset-x-0 h-0.5 bg-rose-500"
+                                <div className="pointer-events-none absolute inset-x-0 h-0.5 bg-danger"
                                      style={{ top: ((now.getHours() * 60 + now.getMinutes()) / 60) * HOUR_PX }} />
                             )}
                         </div>

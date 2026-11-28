@@ -9,7 +9,7 @@
     "dev": "vite",
     "prebuild": "npm run theme:copy",
     "build": "tsc -b && vite build && node scripts/check-css.mjs",
-    "lint": "eslint . --report-unused-disable-directives --max-warnings 0 && npm run check-texts",
+    "lint": "eslint . --report-unused-disable-directives --max-warnings 0 && npm run check-texts && npm run check-colors",
     "preview": "vite preview",
     "type-check": "tsc -b",
     "check-texts": "node scripts/check-texts.mjs",
