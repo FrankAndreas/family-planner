@@ -1,7 +1,7 @@
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import models
+from . import config, models
 
 
 def get_settings(db: Session) -> models.Setting:
@@ -16,3 +16,8 @@ def get_settings(db: Session) -> models.Setting:
             db.rollback()
         row = db.get(models.Setting, 1)
     return row
+
+
+def wall_theme(row: models.Setting) -> str:
+    """The wall's theme: the one a parent picked, or the default (also for one this planner no longer knows)."""
+    return row.wall_theme if row.wall_theme in config.THEMES else config.DEFAULT_THEME

@@ -32,10 +32,10 @@ export default function SourceList({ sources, people, familyColor, onChanged }: 
         }
     };
 
-    if (!sources.length) return <p className="text-base text-slate-400">{t('settings.noSources')}</p>;
+    if (!sources.length) return <p className="text-base text-muted">{t('settings.noSources')}</p>;
     return (
         <div className="space-y-4">
-            {error && <p role="alert" className="text-base text-rose-400">{error}</p>}
+            {error && <p role="alert" className="text-base text-danger">{error}</p>}
             {sources.map((source) => (
                 <section key={source.id} className="glass-card p-4">
                     {editing === source.id ? (
@@ -46,26 +46,26 @@ export default function SourceList({ sources, people, familyColor, onChanged }: 
                             <div className="flex flex-wrap items-center gap-2">
                                 <h3 className="flex-1 text-lg">
                                     {source.name}
-                                    <span className="ml-2 text-sm font-normal text-slate-400">{t(`settings.kinds.${source.kind}`)}</span>
+                                    <span className="ml-2 text-sm font-normal text-muted">{t(`settings.kinds.${source.kind}`)}</span>
                                 </h3>
-                                <button type="button" className="min-h-12 rounded-lg bg-white/5 px-3" disabled={busy === source.id}
+                                <button type="button" className="min-h-12 rounded-lg bg-hover px-3" disabled={busy === source.id}
                                         onClick={() => run(source.id, () => syncSource(source.id))}>{t('settings.syncNow')}</button>
-                                <button type="button" className="min-h-12 rounded-lg bg-white/5 px-3"
+                                <button type="button" className="min-h-12 rounded-lg bg-hover px-3"
                                         onClick={() => setEditing(source.id)}>{t('settings.edit')}</button>
-                                <button type="button" className="min-h-12 rounded-lg bg-white/5 px-3 text-rose-300"
+                                <button type="button" className="min-h-12 rounded-lg bg-hover px-3 text-danger"
                                         onClick={() => { if (window.confirm(t('settings.confirmDelete', { name: source.name }))) void run(source.id, () => deleteSource(source.id)); }}>
                                     {t('settings.delete')}
                                 </button>
                             </div>
-                            <p className="mt-1 text-sm text-slate-400">
+                            <p className="mt-1 text-sm text-muted">
                                 {t('settings.credentialStored')}
                                 {' · '}
                                 {source.last_success_at
                                     ? t('settings.lastSync', { time: format(new Date(source.last_success_at), 'dd.MM.yyyy HH:mm') })
                                     : t('settings.neverSynced')}
                             </p>
-                            {source.last_error && <p className="mt-1 text-base text-amber-400">{sourceError(source.last_error)}</p>}
-                            {source.kind === 'icloud_caldav' && <p className="mt-2 text-sm text-slate-400">{t('settings.pickCalendars')}</p>}
+                            {source.last_error && <p className="mt-1 text-base text-warning">{sourceError(source.last_error)}</p>}
+                            {source.kind === 'icloud_caldav' && <p className="mt-2 text-sm text-muted">{t('settings.pickCalendars')}</p>}
                             <ul className="mt-2">
                                 {source.calendars.map((calendar) => (
                                     <CalendarRow key={calendar.id} calendar={calendar} people={people} familyColor={familyColor}

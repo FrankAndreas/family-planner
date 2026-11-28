@@ -77,7 +77,8 @@ export async function fetchCalendars(): Promise<CalendarInfo[]> {
     return data.map(({ last_success_at, ...rest }) => ({ ...rest, lastSuccessAt: last_success_at }));
 }
 
-export type PublicConfig = { language: 'de' | 'en'; family_color: string; synced_at: string | null };
+// wall_theme: the wall's look (it has no login), picked by a parent (family-hub-theme)
+export type PublicConfig = { language: 'de' | 'en'; family_color: string; wall_theme: string; synced_at: string | null };
 
 export async function fetchConfig(): Promise<PublicConfig> {
     return (await api.get<PublicConfig>('/api/config')).data;

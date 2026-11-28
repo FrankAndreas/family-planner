@@ -6,6 +6,9 @@ from typing import Literal
 from zoneinfo import ZoneInfo
 
 Language = Literal["de", "en"]
+# The looks of family-hub-theme this planner knows (the wall theme is one of them); unset means the default
+THEMES: tuple[str, ...] = ("aurora",)
+DEFAULT_THEME = "aurora"
 
 # Events are kept and shown from this many months back to this many ahead (spec: "Range")
 MONTHS_BACK = 3

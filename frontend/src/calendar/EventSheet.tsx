@@ -44,14 +44,14 @@ export default function EventSheet({ o, calendars, onClose }: Props) {
               .filter((text, i, all) => all.indexOf(text) === i).join(' – ')
         : `${format(start, 'EEEE d. MMMM, HH:mm', { locale })} – ${format(end, 'HH:mm')}`;
     return (
-        <div className="fixed inset-0 z-20 flex items-end justify-center bg-black/50 sm:items-center" onClick={onClose}>
+        <div className="fixed inset-0 z-20 flex items-end justify-center bg-page/70 sm:items-center" onClick={onClose}>
             <div role="dialog" aria-modal="true" aria-label={o.title}
-                 className="w-full max-w-xl rounded-t-2xl bg-slate-900 p-6 shadow-xl transition-opacity duration-150 sm:rounded-2xl"
+                 className="w-full max-w-xl rounded-t-2xl bg-page p-6 shadow-xl transition-opacity duration-150 sm:rounded-2xl"
                  onClick={(event) => event.stopPropagation()}>
                 <h2 className="text-2xl">{o.title}</h2>
-                <p className="mt-2 text-lg text-slate-300">{when}</p>
+                <p className="mt-2 text-lg text-ink">{when}</p>
                 {o.location && <p className="mt-2 text-lg">{o.location}</p>}
-                {o.description && <p className="mt-3 whitespace-pre-line text-base text-slate-300">{o.description}</p>}
+                {o.description && <p className="mt-3 whitespace-pre-line text-base text-ink">{o.description}</p>}
                 <ul className="mt-4 flex flex-wrap gap-2">
                     {o.calendarIds.map((id) => {
                         const calendar = calendars.get(id);

@@ -11,9 +11,9 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from . import auth, caldav, crypto, database, google, importer, models
+from . import auth, caldav, config, crypto, database, google, importer, models
 from .errors import api_error
-from .settings_store import get_settings
+from .settings_store import get_settings, wall_theme
 
 router = APIRouter()
 
@@ -49,7 +49,8 @@ class CalendarPatch(BaseModel):
 
 
 class SettingsPatch(BaseModel):
-    family_color: str
+    family_color: str | None = None
+    wall_theme: str | None = None
 
 
 def _source_out(source: models.Source) -> dict:
@@ -92,7 +93,13 @@ def _tried(check, *args):
 
 @router.get("/me")
 def me(person: models.Person = Depends(auth.get_current_user)):
-    return {"id": person.id, "name": person.name, "role": person.role.value, "language": person.language}
+    return {
+        "id": person.id,
+        "name": person.name,
+        "role": person.role.value,
+        "language": person.language,
+        "theme": person.theme or config.DEFAULT_THEME,
+    }
 
 
 @router.get("/sources", dependencies=[Depends(auth.require_parent)])
@@ -217,6 +224,11 @@ def people(db: Session = Depends(database.get_db)):
 @router.patch("/settings", dependencies=[Depends(auth.require_parent)])
 def patch_settings(body: SettingsPatch, db: Session = Depends(database.get_db)):
     row = get_settings(db)
-    row.family_color = _color(body.family_color)
+    if body.family_color is not None:
+        row.family_color = _color(body.family_color)
+    if body.wall_theme is not None:
+        if body.wall_theme not in config.THEMES:
+            raise api_error(status.HTTP_422_UNPROCESSABLE_CONTENT, "unknown_theme")
+        row.wall_theme = body.wall_theme
     db.commit()
-    return {"family_color": row.family_color}
+    return {"family_color": row.family_color, "wall_theme": wall_theme(row)}

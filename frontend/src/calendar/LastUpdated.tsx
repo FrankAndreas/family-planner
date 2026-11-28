@@ -13,7 +13,7 @@ export default function LastUpdated({ at, short = false }: { at: Date | null; sh
         : i18n.language === 'en' ? 'd MMM HH:mm' : 'd. MMM HH:mm';
     const time = format(at, pattern, { locale });
     return (
-        <span className="text-sm text-amber-300">
+        <span className="text-sm text-warning">
             {t(short ? 'calendar.lastUpdatedShort' : 'calendar.lastUpdated', { time })}
         </span>
     );

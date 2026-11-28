@@ -151,6 +151,23 @@ def test_family_color(client):
     assert client.get("/api/config").json()["family_color"] == "#112233"
 
 
+
+def test_wall_theme(client):
+    # The wall has no login: its look is the family's, set by a parent (themes 2026-11-28)
+    assert client.get("/api/config").json()["wall_theme"] == "aurora"
+    response = client.patch("/api/settings", json={"wall_theme": "aurora"}, headers=login())
+    assert response.status_code == 200 and response.json()["wall_theme"] == "aurora"
+    assert client.get("/api/config").json()["wall_theme"] == "aurora"
+    assert client.patch("/api/settings", json={"wall_theme": "daely"}, headers=login()).status_code == 422
+    # The family colour alone, as before
+    assert client.patch("/api/settings", json={"family_color": "#445566"}, headers=login()).json()["wall_theme"] == "aurora"
+
+
+def test_me_theme_follows_the_hub(client, family_hub):
+    assert client.get("/api/me", headers=login()).json()["theme"] == "aurora"
+    family_hub.set_theme("Admin", "daely")
+    assert client.get("/api/me", headers=login()).json()["theme"] == "daely"
+
 @pytest.mark.parametrize("method,path", [("get", "/api/sources"), ("post", "/api/sources"), ("get", "/api/people"),
                                          ("patch", "/api/settings"), ("patch", "/api/calendars/1")])
 def test_child_gets_parents_only(client, family_hub, method, path):

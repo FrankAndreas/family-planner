@@ -5,7 +5,7 @@ import { addSource, changeSource, type NewSource, type Source } from './settings
 
 type Props = { source?: Source; onSaved: (source: Source) => void; onCancel: () => void };
 
-const field = 'mt-1 block min-h-12 w-full rounded-lg border border-slate-500 bg-slate-800 px-3 text-base';
+const field = 'mt-1 block min-h-12 w-full rounded-lg border border-line-strong bg-field px-3 text-base';
 
 // Adding a source, or giving an existing one a new address or password. The credential is tried before it is saved
 export default function SourceForm({ source, onSaved, onCancel }: Props) {
@@ -67,7 +67,7 @@ export default function SourceForm({ source, onSaved, onCancel }: Props) {
                                type="url" autoComplete="off" spellCheck={false}
                                placeholder={source ? t('settings.stored') : 'https://calendar.google.com/calendar/ical/…/basic.ics'} />
                     </label>
-                    <p className="text-sm text-slate-400">{t('settings.googleHelp')}</p>
+                    <p className="text-sm text-muted">{t('settings.googleHelp')}</p>
                 </>
             ) : (
                 <>
@@ -81,15 +81,15 @@ export default function SourceForm({ source, onSaved, onCancel }: Props) {
                         <input className={field} value={password} onChange={(e) => setPassword(e.target.value)} required={!source}
                                type="password" autoComplete="new-password" placeholder={source ? t('settings.stored') : undefined} />
                     </label>
-                    <p className="text-sm text-slate-400">{t('settings.appleHelp')}</p>
+                    <p className="text-sm text-muted">{t('settings.appleHelp')}</p>
                 </>
             )}
-            {error && <p role="alert" className="text-base text-rose-400">{error}</p>}
+            {error && <p role="alert" className="text-base text-danger">{error}</p>}
             <div className="flex gap-2">
                 <button type="submit" className="btn-primary min-h-12" disabled={busy}>
                     {source ? t('settings.save') : t('settings.add')}
                 </button>
-                <button type="button" className="min-h-12 rounded-lg bg-white/5 px-4" onClick={onCancel}>{t('settings.cancel')}</button>
+                <button type="button" className="min-h-12 rounded-lg bg-hover px-4" onClick={onCancel}>{t('settings.cancel')}</button>
             </div>
         </form>
     );

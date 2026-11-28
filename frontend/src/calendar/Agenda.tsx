@@ -22,20 +22,20 @@ export default function Agenda({ from, occurrences, calendars, onOpen }: Props) 
     const label = (day: Date) =>
         isToday(day) ? t('calendar.today') : isTomorrow(day) ? t('calendar.tomorrow') : format(day, 'EEEE, d. MMMM', { locale });
 
-    if (!groups.length) return <p className="p-6 text-lg text-slate-400">{t('calendar.nothing')}</p>;
+    if (!groups.length) return <p className="p-6 text-lg text-muted">{t('calendar.nothing')}</p>;
     return (
         <div className="h-full overflow-y-auto px-4 pb-6">
             {groups.map(({ day, items }) => (
                 <section key={day.toISOString()}>
-                    <h2 data-testid="agenda-day" className="sticky top-0 bg-slate-900/95 pb-1 pt-4 text-base font-semibold text-slate-400">
+                    <h2 data-testid="agenda-day" className="sticky top-0 bg-page/95 pb-1 pt-4 text-base font-semibold text-muted">
                         {label(day)}
                     </h2>
                     <ul>
                         {items.map((o) => (
                             <li key={o.key}>
                                 <button type="button" onClick={() => onOpen(o)}
-                                        className="flex min-h-12 w-full items-center gap-3 border-b border-white/5 py-2 text-left">
-                                    <span className="w-24 shrink-0 text-base tabular-nums text-slate-400">
+                                        className="flex min-h-12 w-full items-center gap-3 border-b border-line py-2 text-left">
+                                    <span className="w-24 shrink-0 text-base tabular-nums text-muted">
                                         {o.allDay ? t('calendar.allDay') : format(parseMoment(o.start), 'HH:mm')}
                                     </span>
                                     <span className="flex shrink-0 gap-1">

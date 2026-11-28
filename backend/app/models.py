@@ -61,6 +61,8 @@ class Person(Base):
     # The hub's colour for the person ("#rrggbb"), None when the hub has none
     color = Column(String(7))
     language = Column(String(2))
+    # The person's look in the family hub (family-hub-theme), as the hub sends it; None: the default
+    theme = Column(String(20))
     # False: the hub no longer lists the person; their calendars count as "Familie" until a parent maps them again
     is_active = Column(Boolean, default=True, nullable=False)
 
@@ -142,3 +144,5 @@ class Setting(Base):
 
     id = Column(Integer, primary_key=True)
     family_color = Column(String(7), nullable=False, default="#7c3aed")
+    # The wall's look (it has no login, so no person's theme): picked by a parent; None: the default
+    wall_theme = Column(String(20))

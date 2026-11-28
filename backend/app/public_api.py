@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from . import config, database, hub, models, occurrences
 from .errors import api_error
-from .settings_store import get_settings
+from .settings_store import get_settings, wall_theme
 
 router = APIRouter()
 
@@ -63,7 +63,14 @@ def public_config(db: Session = Depends(database.get_db)):
     if isinstance(synced, str):
         synced = datetime.fromisoformat(synced)
     synced = models.as_utc(synced)
-    return {"language": config.default_language(), "family_color": get_settings(db).family_color, "synced_at": synced}
+    settings = get_settings(db)
+    return {
+        "language": config.default_language(),
+        "family_color": settings.family_color,
+        # The wall's look (themes 2026-11-28): it has no login, a parent picks it in the settings
+        "wall_theme": wall_theme(settings),
+        "synced_at": synced,
+    }
 
 
 @router.get("/hub")
