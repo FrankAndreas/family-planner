@@ -125,3 +125,25 @@ def test_a_new_persons_requests_at_the_same_moment(client, family_hub):
         assert client.get("/api/me", headers=login("Mama")).status_code == 200
     finally:
         other.join()
+
+
+def test_theme_change_in_the_hub_is_seen_at_once(client, family_hub):
+    # A person picks another look in the hub and comes back: the login is asked anew, but the people list kept here
+    # is younger than its refresh interval. Its stored theme must not win (light themes design 2026-11-29)
+    from dataclasses import replace
+
+    assert client.get("/api/me", headers=login()).json()["theme"] == "aurora"
+    family_hub.people[ADMIN] = replace(family_hub.people[ADMIN], theme="pastel")
+    hub.client.forget()
+    assert client.get("/api/me", headers=login()).json()["theme"] == "pastel"
+
+
+def test_a_look_that_differs_during_an_outage_keeps_the_person_in(client, family_hub, db):
+    # The login the client keeps (or its grace answer while the hub is down) may carry an older theme than the people
+    # kept here: during an outage that must not turn into "hub can't be reached" (final review 2026-11-29)
+    assert client.get("/api/me", headers=login()).status_code == 200
+    db.query(models.Person).filter_by(name=ADMIN).one().theme = "pastel"
+    db.commit()
+    family_hub.down = True
+    response = client.get("/api/me", headers=login())
+    assert response.status_code == 200 and response.json()["theme"] == "pastel"

@@ -1,3 +1,4 @@
+import { TODAY } from './today';
 import { useEffect, useRef, useState } from 'react';
 import { format, isSameDay, isToday } from 'date-fns';
 import type { CalendarInfo, Occurrence } from '../types';
@@ -57,8 +58,9 @@ export default function TimeGrid({ days, occurrences, calendars, onOpen, scrollK
                 <div />
                 {days.map((day) => (
                     <div key={day.toISOString()} data-testid="day-header"
-                         className={`px-2 py-1 text-base font-semibold ${isToday(day) ? 'text-danger' : 'text-ink'}`}>
-                        {format(day, 'EEEEEE d', { locale })}
+                         className="px-2 py-1 text-base font-semibold text-ink">
+                        {format(day, 'EEEEEE', { locale })}{' '}
+                        {isToday(day) ? <span data-testid="today" className={TODAY}>{format(day, 'd')}</span> : format(day, 'd')}
                     </div>
                 ))}
             </div>
@@ -118,7 +120,7 @@ export default function TimeGrid({ days, occurrences, calendars, onOpen, scrollK
                                 );
                             })}
                             {isSameDay(day, now) && (
-                                <div className="pointer-events-none absolute inset-x-0 h-0.5 bg-danger"
+                                <div className="pointer-events-none absolute inset-x-0 h-0.5 bg-accent-2"
                                      style={{ top: ((now.getHours() * 60 + now.getMinutes()) / 60) * HOUR_PX }} />
                             )}
                         </div>

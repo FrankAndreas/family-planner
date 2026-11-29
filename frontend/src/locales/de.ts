@@ -17,7 +17,7 @@ const de = {
         // On phones, where the five views have to fit next to «Heute»
         viewsShort: { day: 'Tag', '3day': '3T', week: 'Wo', month: 'Mo', agenda: 'Liste' },
     },
-    themes: { aurora: 'Aurora' },
+    themes: { aurora: 'Aurora', light: 'Hell', pastel: 'Pastell' },
     settings: {
         title: 'Einstellungen',
         back: 'Kalender',
