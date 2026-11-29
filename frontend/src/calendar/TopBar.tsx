@@ -52,7 +52,7 @@ export default function TopBar({ view, day, problem, lastUpdated, onView, onStep
             <nav className="flex gap-1 max-md:order-10 max-md:min-w-0 max-md:flex-1">
                 {VIEWS.map((v) => (
                     // The view shown: said to screen readers too (aria-pressed), not only by its colour. The name is the
-                    // long label (the phone's short one is only for the eye); indigo-600: white on it 6.3:1
+                    // long label (the phone's short one is only for the eye); text-page on accent-3 passes 4.5:1 in every theme
                     <button key={v} type="button" onClick={() => onView(v)} aria-pressed={v === view}
                             className={`${button} max-md:min-w-0 max-md:flex-1 max-md:px-1 ${v === view ? 'bg-accent-3 text-page' : 'bg-hover text-ink'}`}>
                         <span className="md:hidden" aria-hidden="true">{t(`calendar.viewsShort.${v}`)}</span>
