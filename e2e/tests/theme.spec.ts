@@ -87,3 +87,17 @@ test('the wall follows a new wall theme', async ({ page, request }) => {
         await pick('aurora');
     }
 });
+
+// Another month's days are told apart by more than a slightly greyer number (light themes minors)
+test('other-month days have their own background', async ({ page, request }) => {
+    await ensureSource(request);
+    await page.goto('/display?view=month');
+    const cells = page.getByTestId('month-day');
+    await expect(cells).toHaveCount(42);
+    const backgrounds = await cells.evaluateAll(all => all.map(e => getComputedStyle(e).backgroundColor));
+    // The grid starts on a Monday: its first cell is in another month unless the month starts on a Monday
+    const firstOfMonth = new Date(); firstOfMonth.setDate(1);
+    const outside = (firstOfMonth.getDay() + 6) % 7;
+    test.skip(outside === 0, 'this month starts on a Monday');
+    expect(backgrounds[0]).not.toBe(backgrounds[outside + 7]);
+});

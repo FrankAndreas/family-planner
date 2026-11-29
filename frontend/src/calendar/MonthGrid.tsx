@@ -27,10 +27,10 @@ export default function MonthGrid({ day, occurrences, calendars, onOpenDay }: Pr
                     return (
                         <button key={d.toISOString()} type="button" data-testid="month-day" onClick={() => onOpenDay(d)}
                                 className={`flex min-h-0 flex-col overflow-hidden border-b border-l border-line p-1 text-left
-                                    ${isToday(d) ? 'bg-hover' : ''}`}>
+                                    ${isSameMonth(d, day) ? '' : 'bg-hover'}`}>
                             {isToday(d)
                                 ? <span data-testid="today" className={`self-start text-base ${TODAY}`}>{format(d, 'd')}</span>
-                                // Another month's day: a quieter number, still readable (faded cells failed contrast on white)
+                                // Another month's day: a quiet background and a quieter number, still readable (faded cells failed contrast on white)
                                 : <span className={`text-base font-semibold ${isSameMonth(d, day) ? 'text-ink' : 'text-muted'}`}>{format(d, 'd')}</span>}
                             {here.slice(0, PER_DAY).map((o) => (
                                 <span key={o.key} className="flex items-center gap-1 truncate text-base leading-snug">
