@@ -32,3 +32,24 @@ test('the settings apply the parent theme', async ({ page, request }) => {
     await expect.poll(() => page.locator('.glass-card').first().evaluate(e => getComputedStyle(e).backdropFilter)).toContain('blur');
     expect(errors).toEqual([]);
 });
+
+// "Today" is a filled orange circle with the day number, as on a wall calendar (light themes design 2026-11-29)
+test('today is a filled circle', async ({ page, request }) => {
+    await ensureSource(request);
+    for (const view of ['week', 'month']) {
+        await page.goto(`/display?view=${view}`);
+        const today = page.getByTestId('today');
+        await expect(today).toHaveText(String(new Date().getDate()));
+        const look = await today.evaluate(e => {
+            const style = getComputedStyle(e);
+            const probe = document.createElement('div');
+            probe.style.backgroundColor = 'var(--fh-accent-2)';
+            document.body.append(probe);
+            const accent = getComputedStyle(probe).backgroundColor;
+            probe.remove();
+            return { radius: parseFloat(style.borderTopLeftRadius), width: e.getBoundingClientRect().width, background: style.backgroundColor, accent };
+        });
+        expect(look.radius, view).toBeGreaterThanOrEqual(look.width / 2 - 0.5);
+        expect(look.background, view).toBe(look.accent);
+    }
+});

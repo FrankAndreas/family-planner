@@ -158,6 +158,10 @@ def test_wall_theme(client):
     response = client.patch("/api/settings", json={"wall_theme": "aurora"}, headers=login())
     assert response.status_code == 200 and response.json()["wall_theme"] == "aurora"
     assert client.get("/api/config").json()["wall_theme"] == "aurora"
+    for theme in ("light", "pastel"):
+        assert client.patch("/api/settings", json={"wall_theme": theme}, headers=login()).json()["wall_theme"] == theme
+        assert client.get("/api/config").json()["wall_theme"] == theme
+    client.patch("/api/settings", json={"wall_theme": "aurora"}, headers=login())
     assert client.patch("/api/settings", json={"wall_theme": "daely"}, headers=login()).status_code == 422
     # The family colour alone, as before
     assert client.patch("/api/settings", json={"family_color": "#445566"}, headers=login()).json()["wall_theme"] == "aurora"
@@ -212,3 +216,17 @@ def test_sync_times_carry_utc(client, web):
     add_google(client, web)
     [source] = client.get("/api/sources", headers=login()).json()
     assert source["last_success_at"].endswith("+00:00")
+
+
+def test_themes_match_the_package():
+    # The planner knows exactly the themes of the installed family-hub-theme (light themes design 2026-11-29)
+    import re
+    from pathlib import Path
+
+    from app import config
+
+    index = Path(__file__).resolve().parents[1] / "frontend" / "node_modules" / "family-hub-theme" / "index.js"
+    if not index.exists():
+        pytest.skip("frontend dependencies not installed")
+    listed = re.search(r"THEMES = Object\.freeze\(\[([^\]]*)\]\)", index.read_text()).group(1)
+    assert config.THEMES == tuple(re.findall(r"'([\w-]+)'", listed))

@@ -19,7 +19,7 @@ const en: typeof de = {
         // On phones, where the five views have to fit next to «Heute»
         viewsShort: { day: 'Day', '3day': '3D', week: 'Wk', month: 'Mo', agenda: 'List' },
     },
-    themes: { aurora: 'Aurora' },
+    themes: { aurora: 'Aurora', light: 'Light', pastel: 'Pastel' },
     settings: {
         title: 'Settings',
         back: 'Calendar',

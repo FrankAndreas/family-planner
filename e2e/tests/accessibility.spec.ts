@@ -13,8 +13,21 @@ async function noViolations(page: Page, state: string) {
 
 test.beforeEach(async ({ request }) => ensureSource(request));
 
-test('the wall: every view and an event', async ({ page }) => {
+// Every theme (light themes design 2026-11-29): only the answers the page sees are changed, never the shared settings
+const THEMES = ['aurora', 'light', 'pastel'];
+async function showTheme(page: Page, path: string, theme: string) {
+    await page.route(`**${path}`, async route => {
+        if (route.request().method() !== 'GET') return route.fallback();
+        const response = await route.fetch();
+        const json = await response.json();
+        await route.fulfill({ response, json: { ...json, ...(path.endsWith('config') ? { wall_theme: theme } : { theme }) } });
+    });
+}
+
+for (const theme of THEMES) test(`the wall: every view and an event (${theme})`, async ({ page }) => {
+    await showTheme(page, '/api/config', theme);
     await page.goto('/display');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     await expect(page.getByText('Zahnarzt').first()).toBeVisible();
     await expect(page).toHaveTitle('Family calendar');
     await noViolations(page, 'week');
@@ -40,9 +53,11 @@ test('the wall: every view and an event', async ({ page }) => {
     await expect(event).toBeFocused();
 });
 
-test('the settings', async ({ page, request }) => {
+for (const theme of THEMES) test(`the settings (${theme})`, async ({ page, request }) => {
+    await showTheme(page, '/api/me', theme);
     await loginAsAdmin(page, request);
     await page.goto('/settings');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
     await expect(page).toHaveTitle('Settings · Family calendar');
     await noViolations(page, 'settings');

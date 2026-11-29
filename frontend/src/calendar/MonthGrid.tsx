@@ -1,3 +1,4 @@
+import { TODAY } from './today';
 import { format, isSameMonth, isToday } from 'date-fns';
 import type { CalendarInfo, Occurrence } from '../types';
 import { monthGrid, onDay } from './dates';
@@ -26,10 +27,11 @@ export default function MonthGrid({ day, occurrences, calendars, onOpenDay }: Pr
                     return (
                         <button key={d.toISOString()} type="button" data-testid="month-day" onClick={() => onOpenDay(d)}
                                 className={`flex min-h-0 flex-col overflow-hidden border-b border-l border-line p-1 text-left
-                                    ${isSameMonth(d, day) ? '' : 'opacity-40'} ${isToday(d) ? 'bg-hover' : ''}`}>
-                            <span className={`text-base font-semibold ${isToday(d) ? 'text-danger' : 'text-ink'}`}>
-                                {format(d, 'd')}
-                            </span>
+                                    ${isToday(d) ? 'bg-hover' : ''}`}>
+                            {isToday(d)
+                                ? <span data-testid="today" className={`self-start text-base ${TODAY}`}>{format(d, 'd')}</span>
+                                // Another month's day: a quieter number, still readable (faded cells failed contrast on white)
+                                : <span className={`text-base font-semibold ${isSameMonth(d, day) ? 'text-ink' : 'text-muted'}`}>{format(d, 'd')}</span>}
                             {here.slice(0, PER_DAY).map((o) => (
                                 <span key={o.key} className="flex items-center gap-1 truncate text-base leading-snug">
                                     <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: colorsOf(o, calendars)[0] }} />
