@@ -60,10 +60,16 @@ def _resolve(request: Request, db: Session) -> tuple[models.Person, bool]:
             raise api_error(status.HTTP_403_FORBIDDEN, "no_access")
         hub_people.refresh(db, login)
         row = _active(db, person.id)
-        # Given access a moment ago, or the role, name or look changed: the people kept here are older than that
-        if (row is None or row.role != models.Role.from_hub(person.role) or row.name != person.name
-                or row.theme != person.theme):
-            hub_people.refresh(db, login, force=True)
+        # Given access a moment ago, or the role or name changed: the people kept here are older than that
+        stale = row is None or row.role != models.Role.from_hub(person.role) or row.name != person.name
+        if stale or (row is not None and row.theme != person.theme):
+            try:
+                hub_people.refresh(db, login, force=True)
+            except hub.HubUnavailable:
+                # Only the look differs (the kept login can be older than the people): the person kept here still
+                # answers during an outage (final review 2026-11-29)
+                if stale:
+                    raise
             row = _active(db, person.id)
         if row is None:
             # Another request of theirs was refreshing at the same moment: wait for it, then look again (app

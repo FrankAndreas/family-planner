@@ -136,3 +136,14 @@ def test_theme_change_in_the_hub_is_seen_at_once(client, family_hub):
     family_hub.people[ADMIN] = replace(family_hub.people[ADMIN], theme="pastel")
     hub.client.forget()
     assert client.get("/api/me", headers=login()).json()["theme"] == "pastel"
+
+
+def test_a_look_that_differs_during_an_outage_keeps_the_person_in(client, family_hub, db):
+    # The login the client keeps (or its grace answer while the hub is down) may carry an older theme than the people
+    # kept here: during an outage that must not turn into "hub can't be reached" (final review 2026-11-29)
+    assert client.get("/api/me", headers=login()).status_code == 200
+    db.query(models.Person).filter_by(name=ADMIN).one().theme = "pastel"
+    db.commit()
+    family_hub.down = True
+    response = client.get("/api/me", headers=login())
+    assert response.status_code == 200 and response.json()["theme"] == "pastel"
