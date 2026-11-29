@@ -71,3 +71,19 @@ test('the settings keep the theme while the hub is away', async ({ page, request
     await expect(page.getByText(/can't be reached right now|gerade nicht erreichbar/)).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'pastel');
 });
+
+// The kitchen tablet is never reloaded by hand: a new wall theme arrives with the wall's next refresh
+test('the wall follows a new wall theme', async ({ page, request }) => {
+    await ensureSource(request);
+    const token = await adminToken(request);
+    const pick = (wall_theme: string) => request.patch(`${API}/settings`, { data: { wall_theme }, headers: { Authorization: `Bearer ${token}` } });
+    expect((await pick('aurora')).ok()).toBe(true);
+    try {
+        await page.goto('/display?refresh=1000');
+        await expect(page.locator('html')).toHaveAttribute('data-theme', 'aurora');
+        expect((await pick('light')).ok()).toBe(true);
+        await expect(page.locator('html')).toHaveAttribute('data-theme', 'light', { timeout: 5000 });
+    } finally {
+        await pick('aurora');
+    }
+});

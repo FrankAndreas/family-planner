@@ -9,7 +9,7 @@ import TopBar from '../calendar/TopBar';
 import TimeGrid from '../calendar/TimeGrid';
 import EventSheet from '../calendar/EventSheet';
 import { days, isoDate, parseMoment, weekStart } from '../calendar/dates';
-import { useCalendarData } from '../calendar/useCalendarData';
+import { REFRESH_MS, useCalendarData } from '../calendar/useCalendarData';
 import { useIdleReturn } from '../calendar/useIdleReturn';
 import { useNightlyReload } from '../calendar/useNightlyReload';
 import MonthGrid from '../calendar/MonthGrid';
@@ -47,12 +47,17 @@ export default function CalendarPage() {
 
     const applyTheme = useApplyTheme();
     useEffect(() => {
-        fetchConfig().then((config) => {
+        const load = () => fetchConfig().then((config) => {
             applyLanguage(config.language);
             // The wall has no login: the family's wall theme, not a person's
             applyTheme(config.wall_theme);
         }).catch(() => {});
-    }, [applyTheme]);
+        void load();
+        // Asked again with the calendar data: a new wall theme or language arrives without a reload (nobody reloads
+        // the kitchen tablet by hand)
+        const timer = window.setInterval(load, refreshMs ?? REFRESH_MS);
+        return () => window.clearInterval(timer);
+    }, [applyTheme, refreshMs]);
 
     const go = useCallback((next: { view?: View; day?: Date | null }) => {
         const p = new URLSearchParams(params);
