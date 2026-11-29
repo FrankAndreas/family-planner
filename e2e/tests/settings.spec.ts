@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { API, FEED, loginAsAdmin } from './helpers';
+import { adminToken, API, ensureSource, FEED, loginAsAdmin } from './helpers';
 
 test('a parent adds a Google calendar and gives it to a person', async ({ page, request }) => {
     const errors = await loginAsAdmin(page, request);
@@ -32,4 +32,30 @@ test('a wrong address is refused and nothing is saved', async ({ page, request }
 test('without a login the settings go to the hub', async ({ page }) => {
     await page.goto('/settings');
     await expect(page).toHaveURL(/localhost:8130\/\?next=/);
+});
+
+test('a calendar given to a person shows the person\'s colour in settings and on the wall', async ({ page, request }) => {
+    await ensureSource(request);
+    const errors = await loginAsAdmin(page, request);
+    const headers = { Authorization: `Bearer ${await adminToken(request)}` };
+    const people = await (await request.get(`${API}/people`, { headers })).json();
+    const admin = people.find((p: { name: string }) => p.name === 'Admin');
+    const color = admin.color ?? '#64748b';
+    const rgb = (hex: string) => `rgb(${[1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(', ')})`;
+
+    await page.goto('/settings');
+    const card = page.locator('section.glass-card', { has: page.getByRole('heading', { name: /^Familie/ }) });
+    await card.getByLabel('Belongs to').first().selectOption({ label: 'Admin' });
+    try {
+        await expect(card.getByText("Admin's colour").first()).toBeVisible();
+        await expect(card.locator('input[type=color]')).toHaveCount(0);
+        await page.goto('/display');
+        await expect(page.getByText('Zahnarzt')).toBeVisible();
+        await expect(page.getByTestId('stripe').first()).toHaveCSS('background-color', rgb(color));
+    } finally {
+        await page.goto('/settings');
+        await card.getByLabel('Belongs to').first().selectOption({ label: 'Family' });
+        await expect(card.locator('input[type=color]').first()).toBeVisible();
+    }
+    expect(errors).toEqual([]);
 });

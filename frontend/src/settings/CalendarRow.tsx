@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { DEFAULT_PERSON_COLOR } from '../calendar/colors';
 import ColorInput from './ColorInput';
 import type { Person, SourceCalendar } from './settingsApi';
 
@@ -14,7 +15,8 @@ type Props = {
 export default function CalendarRow({ calendar, people, familyColor, canEnable, onChange }: Props) {
     const { t } = useTranslation();
     const person = people.find((p) => p.id === calendar.person_id);
-    const color = calendar.color ?? person?.color ?? familyColor;
+    // A person's colour comes from the hub and wins over the calendar's own
+    const color = person ? person.color ?? DEFAULT_PERSON_COLOR : calendar.color ?? familyColor;
     return (
         <li className="flex flex-wrap items-center gap-3 border-t border-line py-2">
             {canEnable && (
@@ -34,15 +36,27 @@ export default function CalendarRow({ calendar, people, familyColor, canEnable, 
                     {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
             </label>
-            <label className="flex items-center gap-2 text-sm text-muted">
-                {t('settings.color')}
-                <ColorInput value={color} disabled={!calendar.enabled} label={t('settings.color')}
-                            onCommit={(next) => onChange({ color: next })} />
-            </label>
-            {calendar.color && (
-                <button type="button" className="min-h-12 rounded-lg bg-hover px-3 text-sm" onClick={() => onChange({ color: null })}>
-                    {t('settings.colorReset')}
-                </button>
+            {person ? (
+                <span className="flex items-center gap-2 text-sm text-muted">
+                    <span aria-hidden="true" className="h-6 w-6 rounded-full border border-line-strong" style={{ backgroundColor: color }} />
+                    <span>
+                        {t('settings.personColor', { name: person.name })}
+                        <span className="block text-xs">{t('settings.personColorHint')}</span>
+                    </span>
+                </span>
+            ) : (
+                <>
+                    <label className="flex items-center gap-2 text-sm text-muted">
+                        {t('settings.color')}
+                        <ColorInput value={color} disabled={!calendar.enabled} label={t('settings.color')}
+                                    onCommit={(next) => onChange({ color: next })} />
+                    </label>
+                    {calendar.color && (
+                        <button type="button" className="min-h-12 rounded-lg bg-hover px-3 text-sm" onClick={() => onChange({ color: null })}>
+                            {t('settings.colorReset')}
+                        </button>
+                    )}
+                </>
             )}
             <label className="flex min-h-12 items-center gap-2 text-base">
                 <input type="checkbox" className="h-5 w-5" checked={calendar.visible} disabled={!calendar.enabled}

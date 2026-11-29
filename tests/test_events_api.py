@@ -72,7 +72,21 @@ def test_calendar_color_precedence(client, db):
     persons = add_calendar(db, INVITE, name="Lea", person=lea)
     family = add_calendar(db, INVITE, name="Familie")
     colors = {c["id"]: c["color"] for c in client.get("/api/calendars").json()}
-    assert colors == {own.id: "#000000", persons.id: "#16a34a", family.id: "#7c3aed"}
+    # Lea's calendar with its own colour still shows Lea's
+    assert colors == {own.id: "#16a34a", persons.id: "#16a34a", family.id: "#7c3aed"}
+
+
+def test_a_calendar_given_back_to_the_family_gets_its_own_colour_again(client, db):
+    calendar = add_calendar(db, INVITE, name="Eigene", person=None, color="#000000")
+    (item,) = client.get("/api/calendars").json()
+    assert item["id"] == calendar.id and item["color"] == "#000000"
+
+
+def test_a_person_without_a_colour_shows_the_default(client, db):
+    lea = add_person(db, "Lea", color=None)
+    calendar = add_calendar(db, INVITE, name="Lea", person=lea, color="#000000")
+    (item,) = client.get("/api/calendars").json()
+    assert item["id"] == calendar.id and item["color"] == "#64748b"
 
 
 def test_inactive_person_counts_as_family(client, db):
