@@ -1,6 +1,6 @@
 import type { CalendarInfo, Occurrence } from '../types';
 
-// What the hub shows for a person without a colour
+// What the hub shows for a person without a colour (copies: backend/app/public_api.py, family-hub frontend/src/person.ts)
 export const DEFAULT_PERSON_COLOR = '#64748b';
 
 // The colours of an event: one per calendar it is in (an invite in two calendars shows both)

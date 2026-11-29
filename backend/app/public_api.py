@@ -13,7 +13,7 @@ from .settings_store import get_settings, wall_theme
 router = APIRouter()
 
 MAX_DAYS = 62
-# The hub shows a person without a colour in this one
+# The hub shows a person without a colour in this one (copies: frontend/src/calendar/colors.ts, family-hub frontend/src/person.ts)
 DEFAULT_PERSON_COLOR = "#64748b"
 
 
