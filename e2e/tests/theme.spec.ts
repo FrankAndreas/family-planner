@@ -53,3 +53,21 @@ test('today is a filled circle', async ({ page, request }) => {
         expect(look.background, view).toBe(look.accent);
     }
 });
+
+// A short hub outage must not reset a parent's look to the default (only a logout or no access does)
+test('the settings keep the theme while the hub is away', async ({ page, request }) => {
+    let down = false;
+    await page.route('**/api/me', async route => {
+        if (down) return route.fulfill({ status: 503, json: { detail: 'hub_unavailable' } });
+        const response = await route.fetch();
+        await route.fulfill({ response, json: { ...(await response.json()), theme: 'pastel' } });
+    });
+    await loginAsAdmin(page, request);
+    await page.goto('/settings');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'pastel');
+    down = true;
+    await page.reload();
+    // Without the parent's answer the page speaks the default language
+    await expect(page.getByText(/can't be reached right now|gerade nicht erreichbar/)).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'pastel');
+});

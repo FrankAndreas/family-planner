@@ -125,3 +125,14 @@ def test_a_new_persons_requests_at_the_same_moment(client, family_hub):
         assert client.get("/api/me", headers=login("Mama")).status_code == 200
     finally:
         other.join()
+
+
+def test_theme_change_in_the_hub_is_seen_at_once(client, family_hub):
+    # A person picks another look in the hub and comes back: the login is asked anew, but the people list kept here
+    # is younger than its refresh interval. Its stored theme must not win (light themes design 2026-11-29)
+    from dataclasses import replace
+
+    assert client.get("/api/me", headers=login()).json()["theme"] == "aurora"
+    family_hub.people[ADMIN] = replace(family_hub.people[ADMIN], theme="pastel")
+    hub.client.forget()
+    assert client.get("/api/me", headers=login()).json()["theme"] == "pastel"
