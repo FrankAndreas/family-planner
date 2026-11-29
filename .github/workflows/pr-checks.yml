@@ -76,6 +76,8 @@ jobs:
       # The backend's theme list against the installed family-hub-theme: the backend job has no frontend packages, so
       # the test only skips there
       - run: |
+          # pipefail: a failing pytest must fail the step, not the tee after it
+          set -o pipefail
           pip install -r tests/requirements.txt
           pytest tests/test_settings_api.py -k themes_match_the_package -rs | tee "$RUNNER_TEMP/themes.txt"
           ! grep -q SKIPPED "$RUNNER_TEMP/themes.txt"
