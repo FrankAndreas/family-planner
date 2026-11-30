@@ -15,8 +15,8 @@ from .errors import api_error
 
 logger = logging.getLogger(__name__)
 
-# The login theme a people refresh was last forced for, per person (see current user)
-_forced_for: dict[int, str] = {}
+# The login look (theme, colour) a people refresh was last forced for, per person (see current user)
+_forced_for: dict[int, tuple[str | None, str | None]] = {}
 
 COOKIE = "hub_session"
 # With the cookie, a change must carry this header: another site can make the browser send the cookie (sibling apps
@@ -65,11 +65,13 @@ def _resolve(request: Request, db: Session) -> tuple[models.Person, bool]:
         row = _active(db, person.id)
         # Given access a moment ago, or the role or name changed: the people kept here are older than that
         stale = row is None or row.role != models.Role.from_hub(person.role) or row.name != person.name
-        # The look differs: refreshed once per person and login theme. When the kept login is the older one, another
-        # refresh can't settle it, and it would cost a hub call on every request (light themes minors, 2026-11-29)
-        look = row is not None and row.theme != person.theme and _forced_for.get(person.id) != person.theme
+        # The look (theme, colour) differs: refreshed once per person and login look. When the kept login is the older
+        # one, another refresh can't settle it, and it would cost a hub call on every request (light themes minors,
+        # 2026-11-29; person colours 2026-11-29)
+        seen = (person.theme, person.color)
+        look = row is not None and (row.theme, row.color) != seen and _forced_for.get(person.id) != seen
         if look:
-            _forced_for[person.id] = person.theme
+            _forced_for[person.id] = seen
         if stale or look:
             try:
                 hub_people.refresh(db, login, force=True)

@@ -30,7 +30,7 @@ async function hubCookies(name: string, pin: string): Promise<{ token: string; c
     }
 }
 
-async function asHubAdmin<T = any>(request: APIRequestContext, method: string, url: string, data?: unknown): Promise<T> {
+export async function asHubAdmin<T = any>(request: APIRequestContext, method: string, url: string, data?: unknown): Promise<T> {
     const { cookies } = await hubCookies('Admin', ADMIN_PIN);
     const response = await request.fetch(`${HUB}${url}`, { method, data, headers: { ...HUB_HEADERS, Cookie: cookies } });
     expect(response.ok(), `${method} ${url}: ${await response.text()}`).toBeTruthy();

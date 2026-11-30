@@ -5,7 +5,8 @@ import pytest
 
 import fake_hub
 from app import database, hub, hub_people, models
-from helpers import ADMIN, bearer, login
+from calendars import FUSSBALL
+from helpers import ADMIN, add_calendar, bearer, login
 
 COLOR = {"family_color": "#112233"}
 
@@ -138,6 +139,32 @@ def test_theme_change_in_the_hub_is_seen_at_once(client, family_hub):
     assert client.get("/api/me", headers=login()).json()["theme"] == "pastel"
 
 
+def test_colour_change_in_the_hub_is_seen_at_once(client, family_hub, db):
+    # A person picks another colour in the hub and opens the planner: their calendars show it without waiting for the
+    # people list's refresh interval (person colours design 2026-11-29). /api/me carries no colour, so the people
+    # list and the calendars stand for it
+    from dataclasses import replace
+
+    assert client.get("/api/me", headers=login()).status_code == 200
+    admin = db.query(models.Person).filter_by(name=ADMIN).one()
+    add_calendar(db, FUSSBALL, person=admin)
+    db.commit()
+    family_hub.people[ADMIN] = replace(family_hub.people[ADMIN], color="#e11d48")
+    hub.client.forget()
+    assert client.get("/api/me", headers=login()).status_code == 200
+    assert [p["color"] for p in client.get("/api/people", headers=login()).json() if p["name"] == ADMIN] == ["#e11d48"]
+    assert [c["color"] for c in client.get("/api/calendars").json()] == ["#e11d48"]
+
+
+def test_a_colour_that_differs_during_an_outage_keeps_the_person_in(client, family_hub, db):
+    # Same as for the theme: the login kept (or its grace answer) can lag behind the people kept here
+    assert client.get("/api/me", headers=login()).status_code == 200
+    db.query(models.Person).filter_by(name=ADMIN).one().color = "#e11d48"
+    db.commit()
+    family_hub.down = True
+    assert client.get("/api/me", headers=login()).status_code == 200
+
+
 def test_a_look_that_differs_during_an_outage_keeps_the_person_in(client, family_hub, db):
     # The login the client keeps (or its grace answer while the hub is down) may carry an older theme than the people
     # kept here: during an outage that must not turn into "hub can't be reached" (final review 2026-11-29)
@@ -157,6 +184,21 @@ def test_a_look_the_kept_login_lags_behind_is_refreshed_once(client, family_hub,
     assert client.get("/api/me", headers=login()).json()["theme"] == "aurora"
     family_hub.people[ADMIN] = replace(family_hub.people[ADMIN], theme="pastel")
     db.query(models.Person).filter_by(name=ADMIN).one().theme = "pastel"
+    db.commit()
+    calls = []
+    real = hub.client.fetch_people
+    monkeypatch.setattr(hub.client, "fetch_people", lambda login_: calls.append(1) or real(login_))
+    for _ in range(3):
+        assert client.get("/api/me", headers=login()).status_code == 200
+    assert len(calls) <= 1
+
+
+def test_a_colour_the_kept_login_lags_behind_is_refreshed_once(client, family_hub, db, monkeypatch):
+    from dataclasses import replace
+
+    assert client.get("/api/me", headers=login()).status_code == 200
+    family_hub.people[ADMIN] = replace(family_hub.people[ADMIN], color="#e11d48")
+    db.query(models.Person).filter_by(name=ADMIN).one().color = "#e11d48"
     db.commit()
     calls = []
     real = hub.client.fetch_people

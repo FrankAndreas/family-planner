@@ -13,6 +13,8 @@ from .settings_store import get_settings, wall_theme
 router = APIRouter()
 
 MAX_DAYS = 62
+# The hub shows a person without a colour in this one (copies: frontend/src/calendar/colors.ts, family-hub frontend/src/person.ts)
+DEFAULT_PERSON_COLOR = "#64748b"
 
 
 @router.get("/events")
@@ -25,9 +27,14 @@ def events(start: date = Query(alias="from"), end: date = Query(alias="to"), db:
 
 
 def calendar_color(calendar: models.Calendar, family_color: str) -> str:
-    """Its own colour, else its person's colour from the hub, else the family colour."""
+    """The person's colour from the hub (a person has one colour in every app), else its own, else the family colour.
+
+    The stored own colour of a person's calendar stays unused, so it comes back when the calendar goes back to "Familie".
+    """
     person = calendar.person if calendar.person is not None and calendar.person.is_active else None
-    return calendar.color or (person.color if person is not None else None) or family_color
+    if person is not None:
+        return person.color or DEFAULT_PERSON_COLOR
+    return calendar.color or family_color
 
 
 @router.get("/calendars")
