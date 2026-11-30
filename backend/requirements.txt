@@ -8,8 +8,8 @@ tzdata==2026.6
 # AES-256-GCM for the calendar credentials
 cryptography==50.0.2
 # Google's secret iCal addresses and iCloud's CalDAV
-httpx==0.28.1
-icalendar==7.3.0
+httpx==0.29.0
+icalendar==7.3.2
 recurring-ical-events==3.8.2
 # Google feeds may give the zone as X-WR-TIMEZONE only
 x-wr-timezone==2.0.1
