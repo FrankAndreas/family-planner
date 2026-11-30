@@ -15,8 +15,9 @@ from .errors import api_error
 
 logger = logging.getLogger(__name__)
 
-# The login look (theme, colour) a people refresh was last forced for, per person (see current user)
-_forced_for: dict[int, tuple[str | None, str | None]] = {}
+# The login look (theme, colour) a people refresh was last forced for, per person and login: one person's logins
+# on several devices can carry different looks and mustn't take turns forcing (family-sized, so never pruned)
+_forced_for: dict[tuple[int, str], tuple[str | None, str | None]] = {}
 
 COOKIE = "hub_session"
 # With the cookie, a change must carry this header: another site can make the browser send the cookie (sibling apps
@@ -69,11 +70,12 @@ def _resolve(request: Request, db: Session) -> tuple[models.Person, bool]:
         # one, another refresh can't settle it, and it would cost a hub call on every request (light themes minors,
         # 2026-11-29; person colours 2026-11-29)
         seen = (person.theme, person.color)
+        forced_key = (person.id, hub.client._key(login))
         differs = row is not None and (row.theme, row.color) != seen
         if not differs:
             # Settled: a look set back to an earlier one must be forced anew
-            _forced_for.pop(person.id, None)
-        look = differs and _forced_for.get(person.id) != seen
+            _forced_for.pop(forced_key, None)
+        look = differs and _forced_for.get(forced_key) != seen
         if stale or look:
             ran = True
             try:
@@ -84,7 +86,7 @@ def _resolve(request: Request, db: Session) -> tuple[models.Person, bool]:
                 if stale:
                     raise
             if look and ran:
-                _forced_for[person.id] = seen
+                _forced_for[forced_key] = seen
             elif look:
                 # Skipped, another refresh is running and may have fetched before the change: wait, and force again
                 # at the next request
