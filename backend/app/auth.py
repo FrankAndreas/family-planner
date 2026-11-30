@@ -69,17 +69,26 @@ def _resolve(request: Request, db: Session) -> tuple[models.Person, bool]:
         # one, another refresh can't settle it, and it would cost a hub call on every request (light themes minors,
         # 2026-11-29; person colours 2026-11-29)
         seen = (person.theme, person.color)
-        look = row is not None and (row.theme, row.color) != seen and _forced_for.get(person.id) != seen
-        if look:
-            _forced_for[person.id] = seen
+        differs = row is not None and (row.theme, row.color) != seen
+        if not differs:
+            # Settled: a look set back to an earlier one must be forced anew
+            _forced_for.pop(person.id, None)
+        look = differs and _forced_for.get(person.id) != seen
         if stale or look:
+            ran = True
             try:
-                hub_people.refresh(db, login, force=True)
+                ran = hub_people.refresh(db, login, force=True)
             except hub.HubUnavailable:
                 # Only the look differs (the kept login can be older than the people): the person kept here still
                 # answers during an outage (final review 2026-11-29)
                 if stale:
                     raise
+            if look and ran:
+                _forced_for[person.id] = seen
+            elif look:
+                # Skipped, another refresh is running and may have fetched before the change: wait, and force again
+                # at the next request
+                hub_people.wait_for_running(hub.TIMEOUT_SECONDS)
             row = _active(db, person.id)
         if row is None:
             # Another request of theirs was refreshing at the same moment: wait for it, then look again (app
