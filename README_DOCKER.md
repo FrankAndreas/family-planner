@@ -39,12 +39,15 @@ about 80 MB.
    file the backend doesn't start, and its log says why.
 4. **Create `.env`:**
    ```bash
-   printf 'PUID=1031\nPGID=100\nPORT=8090\nHUB_URL=http://<NAS_IP>:8086\nHUB_PUBLIC_URL=https://home.local.<domain>\nHUB_APP_KEY=kalender\nALLOWED_HOSTS=kalender.local.<domain>\n' | sudo tee .env
+   printf 'PUID=1031\nPGID=100\nPORT=8090\nHUB_URL=http://<NAS_IP>:8086\nHUB_PUBLIC_URL=https://home.local.<domain>\nHUB_APP_KEY=kalender\nALLOWED_HOSTS=kalender.local.<domain>,<NAS_IP>\n' | sudo tee .env
    sudo chmod 600 .env
    ```
    `HUB_APP_KEY` is the planner's key in the family hub: the hub tile's **App-Schlüssel** must be exactly the same
    (see "The family hub" below). `ALLOWED_HOSTS` lists the names the planner answers under. Any other name gets nothing, so a web page opened at
-   home can't point a name of its own at the NAS and read the calendar (the wall needs no login).
+   home can't point a name of its own at the NAS and read the calendar (the wall needs no login). The NAS IP is there
+   for the family hub's wall, which asks the planner for today's and tomorrow's events by it
+   ([family-hub#18](https://github.com/FrankAndreas/family-hub/issues/18)); an IP can't be pointed elsewhere, so the
+   guard stays.
 5. **Start it:** `sudo docker-compose pull && sudo docker-compose up -d` (or as a Project in Container Manager).
 
 ## HTTPS at home (needed)
