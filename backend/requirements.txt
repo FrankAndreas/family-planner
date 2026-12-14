@@ -6,7 +6,7 @@ alembic==1.20.1
 # Time zone database for zoneinfo; the slim Docker image has none
 tzdata==2026.6
 # AES-256-GCM for the calendar credentials
-cryptography==50.0.2
+cryptography==51.0.1
 # Google's secret iCal addresses and iCloud's CalDAV
 httpx==0.29.0
 icalendar==7.3.3
