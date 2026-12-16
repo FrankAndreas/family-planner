@@ -148,8 +148,13 @@ sudo docker tag ghcr.io/frankandreas/family-planner/backend:previous ghcr.io/fra
 sudo docker tag ghcr.io/frankandreas/family-planner/frontend:previous ghcr.io/frankandreas/family-planner/frontend:latest
 sudo docker stop planner-backend
 # Only if the new version changed the database: put the backup from before the update back
-sudo rm -f data/planner.db-wal data/planner.db-shm
-sudo sh -c 'gunzip -c db-backups/planner-YYYYMMDD-HHMMSS.sqlite.gz > data/planner.db'
+# The backup is unpacked next to the database and replaces it only if it is whole: after an
+# error from gunzip the database is as it was; take an older backup then. Files that a killed
+# container left beside the database go too: SQLite would apply them to the restored one.
+sudo sh -c 'cp -p data/planner.db data/restored.db &&
+    gunzip -c db-backups/planner-YYYYMMDD-HHMMSS.sqlite.gz > data/restored.db &&
+    rm -f data/planner.db-journal data/planner.db-wal data/planner.db-shm &&
+    mv data/restored.db data/planner.db'
 sudo docker-compose up -d backend frontend
 ```
 
