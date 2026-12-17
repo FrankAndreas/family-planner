@@ -36,8 +36,8 @@ mkdir -p secrets && head -c 32 /dev/urandom | base64 > secrets/enc_key
 ENC_KEY_FILE=../secrets/enc_key scripts/dev-backend.sh   # API on :8000, logins from a hub on :8086
 cd frontend && npm install && npm run dev               # app on :5173, /api forwarded to :8000
 cd frontend && npm run lint && npm test                 # frontend checks
-# Browser tests: a family-hub checkout next to this repo; the venv needs the hub's packages too
-venv/bin/pip install -r ../family-hub/backend/requirements.txt
+# Browser tests: the hub runs from its Docker image (HUB_IMAGE, default ghcr.io/frankandreas/family-hub/backend:latest;
+# docker pull it for a newer hub)
 cd e2e && npm install && E2E_PYTHON=../venv/bin/python npm test
 ```
 
