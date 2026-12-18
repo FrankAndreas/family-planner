@@ -1,0 +1,10 @@
+{
+ "series": [
+  {
+   "uid": "jede-minute@planner-test",
+   "first_start": "2026-06-01T07:00:00",
+   "last_end": "2026-08-20T00:01:00"
+  }
+ ],
+ "ranges": []
+}

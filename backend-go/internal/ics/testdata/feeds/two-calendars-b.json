@@ -1,0 +1,102 @@
+{
+ "series": [
+  {
+   "uid": "kollege@planner-test",
+   "first_start": "2026-11-19T18:00:00",
+   "last_end": "2026-11-19T20:00:00"
+  },
+  {
+   "uid": "papa-nur@planner-test",
+   "first_start": "2026-11-18T23:00:00",
+   "last_end": "2026-11-19T23:00:00"
+  },
+  {
+   "uid": "papa-spaet@planner-test",
+   "first_start": "2026-11-19T18:00:00",
+   "last_end": "2026-11-19T19:00:00"
+  }
+ ],
+ "ranges": [
+  {
+   "from": "2026-10-01T00:00:00+02:00",
+   "to": "2026-11-01T00:00:00+01:00",
+   "occurrences": []
+  },
+  {
+   "from": "2026-11-01T00:00:00+01:00",
+   "to": "2026-12-01T00:00:00+01:00",
+   "occurrences": [
+    {
+     "uid": "kollege@planner-test",
+     "start": "2026-11-19T19:00:00+01:00",
+     "end": "2026-11-19T21:00:00+01:00",
+     "all_day": false,
+     "title": "Einladung",
+     "location": "Schulhaus",
+     "description": ""
+    },
+    {
+     "uid": "papa-nur@planner-test",
+     "start": "2026-11-19",
+     "end": "2026-11-20",
+     "all_day": true,
+     "title": "Nur Papa",
+     "location": "",
+     "description": ""
+    },
+    {
+     "uid": "papa-spaet@planner-test",
+     "start": "2026-11-19T19:00:00+01:00",
+     "end": "2026-11-19T20:00:00+01:00",
+     "all_day": false,
+     "title": "Papa spaet",
+     "location": "",
+     "description": ""
+    }
+   ]
+  },
+  {
+   "from": "2027-03-01T00:00:00+01:00",
+   "to": "2027-04-01T00:00:00+02:00",
+   "occurrences": []
+  },
+  {
+   "from": "2027-10-15T00:00:00+02:00",
+   "to": "2027-12-16T00:00:00+01:00",
+   "occurrences": []
+  },
+  {
+   "from": "2026-08-15T12:00:00+02:00",
+   "to": "2027-12-15T12:00:00+01:00",
+   "occurrences": [
+    {
+     "uid": "kollege@planner-test",
+     "start": "2026-11-19T19:00:00+01:00",
+     "end": "2026-11-19T21:00:00+01:00",
+     "all_day": false,
+     "title": "Einladung",
+     "location": "Schulhaus",
+     "description": ""
+    },
+    {
+     "uid": "papa-nur@planner-test",
+     "start": "2026-11-19",
+     "end": "2026-11-20",
+     "all_day": true,
+     "title": "Nur Papa",
+     "location": "",
+     "description": ""
+    },
+    {
+     "uid": "papa-spaet@planner-test",
+     "start": "2026-11-19T19:00:00+01:00",
+     "end": "2026-11-19T20:00:00+01:00",
+     "all_day": false,
+     "title": "Papa spaet",
+     "location": "",
+     "description": ""
+    }
+   ]
+  }
+ ]
+}

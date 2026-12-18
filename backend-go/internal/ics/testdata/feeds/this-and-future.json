@@ -1,0 +1,128 @@
+{
+ "series": [
+  {
+   "uid": "serie@planner-test",
+   "first_start": "2026-11-04T08:00:00",
+   "last_end": "2026-12-09T10:30:00"
+  }
+ ],
+ "ranges": [
+  {
+   "from": "2026-10-01T00:00:00+02:00",
+   "to": "2026-11-01T00:00:00+01:00",
+   "occurrences": []
+  },
+  {
+   "from": "2026-11-01T00:00:00+01:00",
+   "to": "2026-12-01T00:00:00+01:00",
+   "occurrences": [
+    {
+     "uid": "serie@planner-test",
+     "start": "2026-11-04T09:00:00+01:00",
+     "end": "2026-11-04T10:00:00+01:00",
+     "all_day": false,
+     "title": "Serie",
+     "location": "",
+     "description": ""
+    },
+    {
+     "uid": "serie@planner-test",
+     "start": "2026-11-11T09:00:00+01:00",
+     "end": "2026-11-11T10:00:00+01:00",
+     "all_day": false,
+     "title": "Serie",
+     "location": "",
+     "description": ""
+    },
+    {
+     "uid": "serie@planner-test",
+     "start": "2026-11-18T10:00:00+01:00",
+     "end": "2026-11-18T11:30:00+01:00",
+     "all_day": false,
+     "title": "Serie (ab jetzt eine Stunde spaeter)",
+     "location": "",
+     "description": ""
+    },
+    {
+     "uid": "serie@planner-test",
+     "start": "2026-11-25T10:00:00+01:00",
+     "end": "2026-11-25T11:30:00+01:00",
+     "all_day": false,
+     "title": "Serie (ab jetzt eine Stunde spaeter)",
+     "location": "",
+     "description": ""
+    }
+   ]
+  },
+  {
+   "from": "2027-03-01T00:00:00+01:00",
+   "to": "2027-04-01T00:00:00+02:00",
+   "occurrences": []
+  },
+  {
+   "from": "2027-10-15T00:00:00+02:00",
+   "to": "2027-12-16T00:00:00+01:00",
+   "occurrences": []
+  },
+  {
+   "from": "2026-08-15T12:00:00+02:00",
+   "to": "2027-12-15T12:00:00+01:00",
+   "occurrences": [
+    {
+     "uid": "serie@planner-test",
+     "start": "2026-11-04T09:00:00+01:00",
+     "end": "2026-11-04T10:00:00+01:00",
+     "all_day": false,
+     "title": "Serie",
+     "location": "",
+     "description": ""
+    },
+    {
+     "uid": "serie@planner-test",
+     "start": "2026-11-11T09:00:00+01:00",
+     "end": "2026-11-11T10:00:00+01:00",
+     "all_day": false,
+     "title": "Serie",
+     "location": "",
+     "description": ""
+    },
+    {
+     "uid": "serie@planner-test",
+     "start": "2026-11-18T10:00:00+01:00",
+     "end": "2026-11-18T11:30:00+01:00",
+     "all_day": false,
+     "title": "Serie (ab jetzt eine Stunde spaeter)",
+     "location": "",
+     "description": ""
+    },
+    {
+     "uid": "serie@planner-test",
+     "start": "2026-11-25T10:00:00+01:00",
+     "end": "2026-11-25T11:30:00+01:00",
+     "all_day": false,
+     "title": "Serie (ab jetzt eine Stunde spaeter)",
+     "location": "",
+     "description": ""
+    },
+    {
+     "uid": "serie@planner-test",
+     "start": "2026-12-02T10:00:00+01:00",
+     "end": "2026-12-02T11:30:00+01:00",
+     "all_day": false,
+     "title": "Serie (ab jetzt eine Stunde spaeter)",
+     "location": "",
+     "description": ""
+    },
+    {
+     "uid": "serie@planner-test",
+     "start": "2026-12-09T10:00:00+01:00",
+     "end": "2026-12-09T11:30:00+01:00",
+     "all_day": false,
+     "title": "Serie (ab jetzt eine Stunde spaeter)",
+     "location": "",
+     "description": ""
+    }
+   ]
+  }
+ ]
+}
