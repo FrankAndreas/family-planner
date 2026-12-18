@@ -1,0 +1,1 @@
+{"series":[{"uid":"random@planner-test","first_start":"2026-06-30T22:00:00","last_end":"2027-01-06T23:00:00"}],"ranges":[{"from":"2026-08-15T12:00:00+02:00","to":"2027-12-15T12:00:00+01:00","occurrences":[{"uid":"random@planner-test","start":"2027-01-06","end":"2027-01-07","all_day":true,"title":"Zufall","location":"","description":""}]}]}

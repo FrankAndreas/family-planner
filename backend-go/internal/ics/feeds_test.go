@@ -443,3 +443,59 @@ func TestOneBadLineCostsOnlyItsEvent(t *testing.T) {
 		}
 	}
 }
+
+// A .go.json replaces Python's answer, so it may differ from the .json only where the design says (review fix M4):
+// these series, and for the gap feed only the day of the switch.
+var allowedGoDifferences = map[string]struct {
+	uid    string
+	prefix string // when set, only occurrences starting with it (in either answer) may differ
+}{
+	"custom-vtimezone":       {uid: "eigene-zone@planner-test"},
+	"monthly-mixed-byday":    {uid: "mix@planner-test"},
+	"timed-in-summer-gap":    {uid: "luecke@planner-test", prefix: "2027-03-28"},
+	"minutely-every-minute":  {uid: "jede-minute@planner-test"},
+	"numbered-byday-too-big": {uid: "montag-10@planner-test"},
+}
+
+func TestGoJSONDiffersFromPythonOnlyWhereTheDesignSays(t *testing.T) {
+	paths, _ := filepath.Glob("testdata/feeds/*.go.json")
+	if len(paths) != len(allowedGoDifferences) {
+		t.Errorf("%d .go.json files, %d listed here", len(paths), len(allowedGoDifferences))
+	}
+	for _, path := range paths {
+		name := strings.TrimSuffix(filepath.Base(path), ".go.json")
+		allow, ok := allowedGoDifferences[name]
+		if !ok {
+			t.Errorf("%s: not listed", name)
+			continue
+		}
+		python := loadReference(t, strings.TrimSuffix(path, ".go.json")+".json")
+		goRef := loadReference(t, path)
+		strip := func(r reference) (series []refSeries, ranges [][]refOccurrence) {
+			for _, s := range r.Series {
+				if s.UID != allow.uid {
+					series = append(series, s)
+				}
+			}
+			for _, rg := range r.Ranges {
+				var keep []refOccurrence
+				for _, o := range rg.Occurrences {
+					if o.UID == allow.uid && (allow.prefix == "" || strings.HasPrefix(o.Start, allow.prefix)) {
+						continue
+					}
+					keep = append(keep, o)
+				}
+				ranges = append(ranges, keep)
+			}
+			return series, ranges
+		}
+		ps, pr := strip(python)
+		gs, gr := strip(goRef)
+		if fmt.Sprint(ps) != fmt.Sprint(gs) || fmt.Sprint(pr) != fmt.Sprint(gr) {
+			t.Errorf("%s: the .go.json differs from Python's answer outside %s", name, allow.uid)
+		}
+		if len(python.Ranges) != len(goRef.Ranges) && name != "minutely-every-minute" {
+			t.Errorf("%s: ranges differ", name)
+		}
+	}
+}

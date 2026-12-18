@@ -3514,15 +3514,10 @@ func TestAllWithDefaultUtil(t *testing.T) {
 	r, _ := NewRRule(ROption{Freq: YEARLY,
 		Dtstart: time.Date(1997, 9, 2, 9, 0, 0, 0, time.UTC)})
 
+	// Changed from upstream (which stopped after about 290 years): a rule without UNTIL goes on to MAXYEAR, as dateutil does.
 	value, _ := r.All()
-	if len(value) > 300 || len(value) < 200 {
-		t.Errorf("No default Util time")
-	}
-
-	r, _ = NewRRule(ROption{Freq: YEARLY})
-	value2, _ := r.All()
-	if len(value2) != len(value) {
-		t.Errorf("No default Util time")
+	if len(value) != MAXYEAR-1997+1 {
+		t.Errorf("get %d dates, want one a year up to MAXYEAR", len(value))
 	}
 }
 

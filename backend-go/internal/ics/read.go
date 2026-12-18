@@ -38,7 +38,8 @@ const (
 // can't be read (a bad date, a bad rule) costs only its own series, as in Python. zone is the planner's zone, which
 // floating times and unknown zone names count as.
 func Parse(text string, window [2]time.Time, zone *time.Location) ([]Series, error) {
-	text = strings.TrimPrefix(text, "\ufeff") // some servers start the feed with a UTF-8 byte-order mark
+	text = strings.TrimPrefix(text, "\ufeff")  // some servers start the feed with a UTF-8 byte-order mark
+	text = strings.ToValidUTF8(text, "\uFFFD") // a Latin-1 feed keeps its lines (Python gets decoded text)
 	if !strings.HasPrefix(strings.ToUpper(strings.TrimLeft(text, " \t\r\n\f\v")), "BEGIN:VCALENDAR") {
 		return nil, ErrNotACalendar
 	}
@@ -92,6 +93,13 @@ func Parse(text string, window [2]time.Time, zone *time.Location) ([]Series, err
 	return found, nil
 }
 
+// recoverToError turns a panic while reading or expanding one series into an error (only that series is skipped).
+func recoverToError(err *error) {
+	if r := recover(); r != nil {
+		*err = fmt.Errorf("panic: %v", r)
+	}
+}
+
 // xWrZone is the zone of X-WRTIMEZONE, which Google feeds carry for times written without a zone; nil without it. A
 // name that is no standard zone counts as the planner's zone.
 func xWrZone(top *ical.Component, planner *time.Location) *time.Location {
@@ -103,7 +111,8 @@ func xWrZone(top *ical.Component, planner *time.Location) *time.Location {
 }
 
 func buildSeries(uid string, comps []*ical.Component, timezones map[string]*ical.Component, xwr *time.Location,
-	window [2]time.Time, planner *time.Location) (*Series, error) {
+	window [2]time.Time, planner *time.Location) (item *Series, err error) {
+	defer recoverToError(&err)
 	events := make([]*vevent, 0, len(comps))
 	for _, c := range comps {
 		if xwr != nil {

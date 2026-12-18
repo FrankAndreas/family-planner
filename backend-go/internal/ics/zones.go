@@ -3,6 +3,7 @@ package ics
 import (
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	_ "time/tzdata" // the standard zone names, also where the system has none
 )
@@ -11,7 +12,16 @@ import (
 // name, a zone the feed defines in its own VTIMEZONE) counts as the planner's zone. Python converted those through
 // icalendar's tables, which is a deliberate difference.
 
-var zoneCache sync.Map // name -> *time.Location, or nil for "not a standard name"
+// zoneCache keeps the zones feeds name, at most zoneCacheMax of them (a feed can send any string as TZID).
+var (
+	zoneCache sync.Map // name -> *time.Location, or nil for "not a standard name"
+	zoneCount atomic.Int32
+)
+
+const (
+	zoneCacheMax     = 64
+	zoneNameMaxCache = 100
+)
 
 // zoneNamed returns the standard zone of that name, or nil.
 func zoneNamed(name string) *time.Location {
@@ -26,7 +36,11 @@ func zoneNamed(name string) *time.Location {
 			loc = l
 		}
 	}
-	zoneCache.Store(name, loc)
+	if len(name) <= zoneNameMaxCache && zoneCount.Load() < zoneCacheMax {
+		if _, loaded := zoneCache.LoadOrStore(name, loc); !loaded {
+			zoneCount.Add(1)
+		}
+	}
 	return loc
 }
 
@@ -38,9 +52,13 @@ func zoneOr(name string, planner *time.Location) *time.Location {
 	return planner
 }
 
-// isUTCName reports a TZID that x_wr_timezone treats as UTC (its tzname is "UTC").
+// isUTCName reports a TZID that x_wr_timezone treats as UTC: one whose tzname() is "UTC" (not GMT).
 func isUTCName(name string) bool {
-	return name == "UTC" || name == "Etc/UTC"
+	switch name {
+	case "UTC", "Etc/UTC", "Etc/UCT", "Etc/Universal", "Etc/Zulu", "UCT", "Universal", "Zulu":
+		return true
+	}
+	return false
 }
 
 // wall is the clock reading of t in its own zone as a zone-less moment (Python's naive datetime).

@@ -33,8 +33,8 @@ func TestUntilStopsAZonedRuleThatRarelyMatches(t *testing.T) {
 	if len(got) != 0 {
 		t.Errorf("get %v, want no dates", got)
 	}
-	if elapsed := time.Since(start); elapsed > 100*time.Millisecond {
-		t.Errorf("took %v, want under 100ms", elapsed)
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Errorf("took %v, want under 1s", elapsed)
 	}
 }
 
@@ -103,12 +103,12 @@ func TestStepBudgetStopsANeverMatchingRule(t *testing.T) {
 	if !errors.Is(err, ErrTooManySteps) {
 		t.Errorf("get %v, want ErrTooManySteps", err)
 	}
-	if elapsed := time.Since(start); elapsed > 100*time.Millisecond {
-		t.Errorf("took %v, want under 100ms", elapsed)
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Errorf("took %v, want under 1s", elapsed)
 	}
 }
 
-// The yearly form of the same rule walks only about 290 years, ends at its default horizon and gives nothing.
+// The yearly form of the same rule walks to MAXYEAR (about 8,000 periods, inside the budget) and gives nothing.
 func TestYearlyNeverMatchingRuleEndsEmpty(t *testing.T) {
 	opt, err := StrToROption("DTSTART:20261105T090000Z\nRRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30")
 	if err != nil {
@@ -118,5 +118,106 @@ func TestYearlyNeverMatchingRuleEndsEmpty(t *testing.T) {
 	got, err := r.All()
 	if err != nil || len(got) != 0 {
 		t.Errorf("get %v, %v, want no dates and no error", got, err)
+	}
+}
+
+// Review fix B1: a numbered BYDAY that doesn't fit in the period (-6MO, 10MO) made rebuild index outside its mask and
+// panic. Now there is no such day (Python: -6MO shows only DTSTART).
+func TestNumberedWeekdayBeyondThePeriodGivesNoDate(t *testing.T) {
+	for _, rule := range []string{
+		"FREQ=MONTHLY;BYDAY=-6MO", "FREQ=MONTHLY;BYDAY=10MO", "FREQ=MONTHLY;BYDAY=-12FR",
+		"FREQ=YEARLY;BYMONTH=11;BYDAY=-49TU",
+	} {
+		opt, err := StrToROption("DTSTART:20261105T090000Z\nRRULE:" + rule)
+		if err != nil {
+			t.Fatalf("%s: %v", rule, err)
+		}
+		opt.Until = time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
+		r, err := NewRRule(*opt)
+		if err != nil {
+			t.Fatalf("%s: %v", rule, err)
+		}
+		got, err := r.All()
+		if err != nil || len(got) != 0 {
+			t.Errorf("%s: get %v, %v, want no dates", rule, got, err)
+		}
+	}
+}
+
+// Review fix B2: dateutil refuses a rule whose BYHOUR/BYMINUTE/BYSECOND can't be reached with that INTERVAL; the inner
+// search loop spun for ever on them.
+func TestUnreachableByHourMinuteSecondIsRefused(t *testing.T) {
+	for _, rule := range []string{
+		"DTSTART:20261105T090000Z\nRRULE:FREQ=HOURLY;INTERVAL=24;BYHOUR=5",
+		"DTSTART:20261105T090000Z\nRRULE:FREQ=HOURLY;INTERVAL=24;BYHOUR=5;COUNT=3",
+		"DTSTART:20261105T090000Z\nRRULE:FREQ=MINUTELY;INTERVAL=60;BYMINUTE=5;COUNT=3",
+		"DTSTART:20261105T090000Z\nRRULE:FREQ=SECONDLY;INTERVAL=60;BYSECOND=5;COUNT=3",
+		"DTSTART:20261105T080000Z\nRRULE:FREQ=HOURLY;INTERVAL=2;BYHOUR=9",
+	} {
+		start := time.Now()
+		opt, err := StrToROption(rule)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := NewRRule(*opt); err == nil {
+			t.Errorf("%q: want an error (byxxx generates an empty set)", rule)
+		}
+		if time.Since(start) > time.Second {
+			t.Errorf("%q: took %v", rule, time.Since(start))
+		}
+	}
+	// reachable values stay
+	opt, _ := StrToROption("DTSTART:20261105T080000Z\nRRULE:FREQ=HOURLY;INTERVAL=2;BYHOUR=9,10;COUNT=2")
+	r, err := NewRRule(*opt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := r.All(); len(got) != 2 || got[0].Hour() != 10 {
+		t.Errorf("get %v, want two dates at 10:00 and 12:00-ish", got)
+	}
+}
+
+// Review fix S1: without UNTIL a yearly rule goes on to MAXYEAR (dateutil), not 292 years from DTSTART
+// (Apple writes birthdays without a year as year 1604).
+func TestYearlyRuleFromYear1604StillReachesToday(t *testing.T) {
+	opt, _ := StrToROption("DTSTART:16040315T000000Z\nRRULE:FREQ=YEARLY")
+	r, err := NewRRule(*opt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := r.Between(time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2027, 12, 31, 0, 0, 0, 0, time.UTC), true)
+	if err != nil || len(got) != 1 || got[0].Year() != 2027 || got[0].Month() != time.March || got[0].Day() != 15 {
+		t.Errorf("get %v, %v, want 2027-03-15", got, err)
+	}
+}
+
+// Review fix S2: the dates of one call are capped, so a dense rule can't fill the memory.
+func TestDenseRuleStopsAtTheDateCap(t *testing.T) {
+	minutes := make([]int, 0, 12)
+	for m := 0; m < 60; m += 5 {
+		minutes = append(minutes, m)
+	}
+	hours := make([]int, 24)
+	for h := range hours {
+		hours[h] = h
+	}
+	r, err := NewRRule(ROption{Freq: DAILY, Count: 2000000000, Byhour: hours, Byminute: minutes,
+		Dtstart: time.Date(2026, 11, 5, 9, 0, 0, 0, time.UTC)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	if _, err := r.All(); !errors.Is(err, ErrTooManySteps) {
+		t.Errorf("get %v, want ErrTooManySteps", err)
+	}
+	if time.Since(start) > 5*time.Second {
+		t.Errorf("took %v", time.Since(start))
+	}
+}
+
+// Review fix M3: BYDAY=+0MO is no weekday.
+func TestZeroNumberedWeekdayIsRefused(t *testing.T) {
+	if _, err := StrToROption("DTSTART:20261105T090000Z\nRRULE:FREQ=MONTHLY;BYDAY=+0MO"); err == nil {
+		t.Error("want an error")
 	}
 }

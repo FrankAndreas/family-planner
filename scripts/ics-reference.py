@@ -108,7 +108,7 @@ def feeds() -> int:
     folder = DATA / "feeds"
     count = 0
     for path in sorted(folder.glob("*.ics")):
-        text = path.read_bytes().decode("utf-8")
+        text = path.read_bytes().decode("utf-8", errors="replace")  # a Latin-1 feed: invalid bytes become U+FFFD
         write(path.with_suffix(".json"), reference(text, series_only=path.stem in SERIES_ONLY))
         count += 1
     return count
@@ -171,41 +171,43 @@ def random_rule(rng: random.Random) -> tuple[list[str], str]:
         start = [f"DTSTART;TZID=America/New_York:{stamp}", f"DTEND;TZID=America/New_York:{end}"]
     else:
         start = [f"DTSTART;TZID=Europe/Zurich:{stamp}", f"DTEND;TZID=Europe/Zurich:{end}"]
-    rare = rng.random() < 0.15
-    freq = rng.choices(["DAILY", "WEEKLY", "MONTHLY", "YEARLY"], [20, 35, 30, 15])[0]
-    if rare and rng.random() < 0.4:
+    rare = rng.random() < 0.2
+    extra = rng.choice(["BYWEEKNO", "BYYEARDAY", "BYHOUR", "BYMINUTE", "BYSECOND"]) if rare else None
+    freq = rng.choices(["DAILY", "WEEKLY", "MONTHLY", "YEARLY"], [20, 30, 30, 20])[0]
+    if extra in ("BYWEEKNO", "BYYEARDAY"):
+        freq = "YEARLY"  # only a yearly rule has them
+    elif extra and rng.random() < 0.3:
         freq = rng.choice(["HOURLY", "MINUTELY"])  # always with COUNT, below
     parts = [f"FREQ={freq}"]
     if rng.random() < 0.35:
         parts.append(f"INTERVAL={rng.randint(2, 3)}")
-    if freq == "WEEKLY" and rng.random() < 0.7:
+    if freq == "WEEKLY" and rng.random() < 0.7 or freq == "DAILY" and rng.random() < 0.2:
         parts.append("BYDAY=" + ",".join(rng.sample(DAYS, rng.randint(1, 3))))
-    if freq in ("MONTHLY", "YEARLY") and rng.random() < 0.5:
-        n = rng.choice(["1", "2", "3", "4", "-1", "-2", "", ""])
-        pick = rng.sample(DAYS, rng.randint(1, 2))
-        parts.append("BYDAY=" + ",".join(n + d for d in pick) if rng.random() < 0.8 else "BYDAY=" + ",".join(pick))
-        if freq == "MONTHLY" and rng.random() < 0.25 and "BYDAY" in parts[-1]:
-            parts.append(f"BYSETPOS={rng.choice([1, 2, -1])}")
-    elif freq == "MONTHLY" and rng.random() < 0.5:
+    elif freq in ("MONTHLY", "YEARLY") and not extra and rng.random() < 0.5:
+        n = rng.choice(["1", "2", "3", "4", "5", "-1", "-2", "-5", "", ""])
+        pick = rng.sample(DAYS, rng.randint(1, 3))
+        numbered = rng.random() < 0.7
+        parts.append("BYDAY=" + ",".join((n if numbered else "") + d for d in pick))
+        if freq == "MONTHLY" and rng.random() < 0.35:
+            parts.append(f"BYSETPOS={rng.choice([1, 2, 3, -1, -2])}")
+    elif freq in ("MONTHLY", "YEARLY") and not extra and rng.random() < 0.5:
         parts.append("BYMONTHDAY=" + ",".join(str(d) for d in rng.sample([1, 5, 15, 28, 29, 30, 31, -1, -2], rng.randint(1, 2))))
     if freq == "YEARLY" and rng.random() < 0.6:
         parts.append("BYMONTH=" + ",".join(str(m) for m in sorted(rng.sample(range(1, 13), rng.randint(1, 2)))))
     if freq in ("DAILY", "WEEKLY", "MONTHLY") and rng.random() < 0.1:
         parts.append("BYMONTH=" + ",".join(str(m) for m in sorted(rng.sample(range(1, 13), rng.randint(2, 6)))))
-    if freq in ("WEEKLY",) and rng.random() < 0.3:
+    if freq == "WEEKLY" and rng.random() < 0.5:
         parts.append("WKST=" + rng.choice(DAYS))
-    if rare:
-        extra = rng.choice(["BYWEEKNO", "BYYEARDAY", "BYHOUR", "BYMINUTE", "BYSECOND"])
-        if extra == "BYWEEKNO" and freq == "YEARLY":
-            parts.append("BYWEEKNO=" + ",".join(str(n) for n in sorted(rng.sample(range(1, 53), 2))))
-        elif extra == "BYYEARDAY" and freq == "YEARLY":
-            parts.append("BYYEARDAY=" + ",".join(str(n) for n in rng.sample([1, 100, 200, 300, -1, -10], 2)))
-        elif extra == "BYHOUR":
-            parts.append("BYHOUR=" + ",".join(str(h) for h in sorted(rng.sample(range(6, 22), 2))))
-        elif extra == "BYMINUTE":
-            parts.append("BYMINUTE=" + ",".join(str(m) for m in sorted(rng.sample([0, 15, 30, 45], 2))))
-        else:
-            parts.append("BYSECOND=" + ",".join(str(s) for s in sorted(rng.sample([0, 10, 30], 2))))
+    if extra == "BYWEEKNO":
+        parts.append("BYWEEKNO=" + ",".join(str(n) for n in sorted(rng.sample(range(1, 53), 2))))
+    elif extra == "BYYEARDAY":
+        parts.append("BYYEARDAY=" + ",".join(str(n) for n in rng.sample([1, 100, 200, 300, -1, -10], 2)))
+    elif extra == "BYHOUR":
+        parts.append("BYHOUR=" + ",".join(str(h) for h in sorted(rng.sample(range(6, 22), 2))))
+    elif extra == "BYMINUTE":
+        parts.append("BYMINUTE=" + ",".join(str(m) for m in sorted(rng.sample([0, 15, 30, 45], 2))))
+    elif extra == "BYSECOND":
+        parts.append("BYSECOND=" + ",".join(str(s) for s in sorted(rng.sample([0, 10, 30], 2))))
     ending = rng.choice(["count", "until_utc", "until_date", "until_local", "none", "none"])
     if freq in ("HOURLY", "MINUTELY"):
         ending = "count"
@@ -256,7 +258,7 @@ def second_occurrence(text: str):
     return found[1].start if len(found) > 1 else None
 
 
-def random_feeds(count: int = 300) -> int:
+def random_feeds(count: int = 400) -> int:
     rng = random.Random(20261218)
     folder = DATA / "random"
     folder.mkdir(parents=True, exist_ok=True)
