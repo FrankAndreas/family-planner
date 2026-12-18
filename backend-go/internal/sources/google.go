@@ -12,6 +12,7 @@ import (
 	"github.com/frankandreas/family-planner/backend-go/internal/config"
 	"github.com/frankandreas/family-planner/backend-go/internal/db/q"
 	"github.com/frankandreas/family-planner/backend-go/internal/ics"
+	"github.com/frankandreas/family-planner/backend-go/internal/memtrim"
 	"github.com/frankandreas/family-planner/backend-go/internal/pytext"
 )
 
@@ -50,6 +51,7 @@ func parseWindow(text string, now time.Time) ([]ics.Series, error) {
 
 // CheckGoogle tries an address before it is saved: its events in the window.
 func CheckGoogle(ctx context.Context, url string) ([]ics.Series, error) {
+	defer memtrim.Soon() // the feed was downloaded and parsed: give the memory back a moment after the answer
 	text, err := download(ctx, url)
 	if err != nil {
 		return nil, err

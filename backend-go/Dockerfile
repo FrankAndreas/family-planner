@@ -24,6 +24,10 @@ COPY --from=build /planner /usr/local/bin/planner
 WORKDIR /app
 USER appuser
 
+# glibc opens an arena per thread and keeps what a large feed used there; two are enough for one SQLite connection
+# (internal/memtrim gives the rest back a second after a sync)
+ENV MALLOC_ARENA_MAX=2
+
 EXPOSE 8000
 
 # No HEALTHCHECK here: compose decides ("planner healthcheck" answers it)
