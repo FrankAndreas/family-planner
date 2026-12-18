@@ -263,11 +263,11 @@ BYEASTER, `X-WR-TIMEZONE` with a non-standard name) were approved by Andreas on 
   that feed fails.
 - `go.mod` keeps `github.com/teambition/rrule-go` as an indirect module because go-ical imports it (approved by
   Andreas, 2026-12-18). None of our packages may import it: `TestNoPackageImportsUpstreamRrule` checks this.
-- Sync limits (to be approved in the PR): a response body is capped at 32 MiB (more is `source_invalid`, nothing replaced)
+- Sync limits (approved by Andreas with PR #59, 2026-12-18): a response body is capped at 32 MiB (more is `source_invalid`, nothing replaced)
   and a request ends after 2 minutes in all, beside httpx-like 20 s per phase (dial, TLS, headers, and 20 s without a byte
   of the body). Python has neither cap nor total, so a source that never stops keeps its lock, and with it every later
   source and the nightly backup, or fills the memory of the container.
-- Sync writes (to be approved in the PR): a Google import (calendar, series and content hash) is one transaction where
+- Sync writes (approved by Andreas with PR #59, 2026-12-18): a Google import (calendar, series and content hash) is one transaction where
   Python commits twice; CalDAV's calendar changes (new, renamed, removed) are committed before the events are fetched, as
   Python's pending changes end up committed with the first calendar or the error.
 - A sync that is cancelled (shutdown, a caller that hung up) records nothing on the source; Python has no such case.
