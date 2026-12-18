@@ -185,7 +185,8 @@ usable key, with the same hint as Python (missing, not base64, not 32 bytes). A 
   - A new database gets the schema as Python creates it at `0002` (checked with `dump-schema.sh`), then the same step.
 
   WAL and foreign keys on, as now. After the switch, Python refuses this database because it doesn't know `0003`. That
-  is intended: the way back is the backup.
+  is intended: the way back is the backup. Python writes a backup (`planner-before-migration-*.db`, a copy of the `0003`
+  database, unusable for the way back) at every start it then refuses.
 - **Stored series:** Go writes its own VCALENDAR text per UID (the event with its overrides and the time zones it uses),
   as Python does, and expands it when a screen asks. `first_start`/`last_end` are naive UTC as now.
 - **Logins:** the hub client, the `hub_session` cookie or `Authorization: Bearer`, the CSRF header
@@ -203,8 +204,8 @@ usable key, with the same hint as Python (missing, not base64, not 32 bytes). A 
   no Python for `nas-update.sh`.
 - **Memory:** `GOMEMLIMIT=64MiB`. The biggest work is a sync of a large feed (invented, about 5 MB and 3,000 events,
   a third repeating) and a 62-day `/api/events`. Pass marks (my call, from the earlier moves): at most 25 MiB at rest,
-  at most 35 MiB 30 s after the large sync, and never above the limit during it. Brightville's `memtrim` is added only
-  if the 30 s mark fails.
+  at most 35 MiB 30 s after the large sync, and never above the limit during it. Brightville's `memtrim` is in place
+  (the 30 s mark failed without it): it gives memory back a second after a sync and after an `/api/events` answer over 1 MiB.
 - **Tests:** each Python test file is ported 1:1 (`test_foo_bar` → `TestFooBar`, same assertions), with fake sources
   in place of `tests/fake_sources.py`.
 - **Browser tests:** `e2e/playwright.config.ts` starts the Go backend instead of uvicorn, and `serve_ics.py` becomes a
@@ -285,8 +286,9 @@ BYEASTER, `X-WR-TIMEZONE` with a non-standard name) were approved by Andreas on 
 - Answers of the framework (found by the proof; the frontend never meets them): a path that is no route and a method that is not a route's (404, 405) answer in plain text (`404 page not found`, `Method Not Allowed`) where Python says `{"detail": "Not Found"}`, and a 405's `Allow` lists `HEAD`; `/api/sources/` with a slash is a 404 where Python redirects (307); a malformed `Host` header is refused by Go's own server (400, its own text); a JSON body sent without a content type is read, with `text/plain` or a form it is 415 (Python: 422); a body that is not UTF-8 (Python 400), contains `NaN` (Python 500) or starts with a byte order mark (Python reads it) is a 422 in Go.
 - Whole numbers in a path (`/api/sources/2.0`, one beyond 64 bits): Go 422 `invalid integer`; Python reads `2.0` as 2 (then 404) and answers 500 for the big one.
 - The step budget (see above) also ends a repeating event asked for far in the future: a weekly event in a week more than about 1,900 years ahead (a daily one: 270), such as `/api/events?from=4000-06-07&to=4000-06-14`, is empty in Go. Python shows it (and needs about 250 MB at year 9000).
-- The stored text of an iCloud login is JSON without the spaces Python writes after `:` and `,`; both read either.
-  the wording of 422 details, and the hub colour `""` stored as NULL (hub client v0.2.0).
+- The stored text of an iCloud login is JSON without the spaces Python writes after `:` and `,`; both read either.- The nightly backup (`VACUUM INTO`) runs on the one shared connection, so requests of the wall wait for it for a few seconds
+  around 03:00; Python used a connection of its own.
+- `restore` keeps the copy of a damaged database with mode 0600; Python's `shutil.copy2` keeps the original mode.
 
 ## Left to the builder
 

@@ -289,6 +289,13 @@ synced_before_restore() { # a sync between the copy of the database (the last ba
         copied && /^docker tag sha256/ { print synced; exit }' "$tmp/calls"
 }
 nothing_left() { same "no update is still open" "$(find "$app/db-backups" -name '*.txt' | wc -l)" 0; }
+migration_copies() { find "$app/data/backups" -name 'planner-before-migration-*.db' 2>/dev/null | wc -l; } # made by the backends themselves
+schema_stored() { # the version in the database's file, without any backend
+    python3 -c '
+import sqlite3, sys
+print(*(v for v, in sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True).execute("SELECT version_num FROM alembic_version")))
+' "$app/data/planner.db"
+}
 backups() { find "$app/db-backups" -name 'planner-*.gz' | wc -l; }
 
 # --- the cases -------------------------------------------------------------------------------------------------------
@@ -302,6 +309,8 @@ python_to_go() {
     same "people" "$(people)" "Annika Late"
     untouched
     same "kept as backend-go:previous" "$(image_id "$run/backend-go:previous")" "$(image_id "$run/python")"
+    same "Go made its backup from before the move to 0003" "$(migration_copies)" 1
+    same "the schema version" "$(schema_stored)" 0003
     same "GOMEMLIMIT" "$(container backend '{{range .Config.Env}}{{println .}}{{end}}' | grep GOMEM)" GOMEMLIMIT=64MiB
     same "Docker's healthcheck" "$(container backend '{{.State.Health.Status}}')" healthy
     local before
@@ -357,6 +366,9 @@ go_to_python() { # no way back on the same database: Python can't open schema 00
     same "exit code" "$code" 1
     says "rolled back to the previous version, which is healthy"
     says "restore data/backups/planner-before-migration-"
+    # Python makes a copy of the database at every start it refuses: copies of Go's 0003 database, unusable for the way back
+    [ "$(migration_copies)" -ge 1 ] && echo "   ok: Python's refused starts left copies in data/backups" || bad "no copy in data/backups"
+    same "the schema version is still Go's" "$(schema_stored)" 0003
     backend_is go
     same "people" "$(people)" "Annika Late"
     untouched
@@ -372,6 +384,24 @@ crashing_go_replaced() { # a Go backend that keeps restarting: no command can ru
     same "exit code" "$code" 0
     backend_is go
     same "people" "$(people)" "Annika"
+    untouched
+}
+
+go_backup_fails() { # Go can't make its backup from before the move (here: data/backups is a file): it refuses, nothing changes
+    start python backend
+    publish go backend-go
+    name_image backend-go
+    rm -rf "$app/data/backups"
+    echo "not a folder" > "$app/data/backups"
+    update
+    same "exit code" "$code" 1
+    says "rolled back to the previous version, which is healthy"
+    backend_is python
+    same "people" "$(people)" "Annika"
+    same "the schema version is Python's" "$(schema_stored)" 0002
+    same "no backup of Go's was made" "$(migration_copies)" 0
+    same "the file in the way is still there" "$(cat "$app/data/backups")" "not a folder"
+    rm -f "$app/data/backups"
     untouched
 }
 
@@ -953,7 +983,7 @@ networks:
         localhost:5000/planner/backend:previous localhost:5000/planner/backend:previous)"
 }
 
-all="wanted_images python_to_go python_to_broken_go python_to_wrecking_go go_to_python crashing_go_replaced
+all="wanted_images python_to_go go_backup_fails python_to_broken_go python_to_wrecking_go go_to_python crashing_go_replaced
     go_to_broken_go nothing_new cut_off_backup cut_off_second_backup failed_restore closed_terminal
     cut_off_before_the_new_version cut_off_update cut_off_after_the_restore cut_off_but_healthy cut_off_without_the_backup
     cut_off_and_stopped_later cut_off_while_undoing copy_of_a_damaged_database no_copy_possible cut_off_frontend_update

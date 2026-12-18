@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
@@ -35,7 +37,7 @@ type healthOutput struct {
 // New returns the API handler. Everything goes through the home-only check (homeOnly) but /health.
 func New(deps Deps) http.Handler {
 	_, mux := newServer(deps)
-	return homeOnly(trimAfterBigEvents(mux))
+	return Track(homeOnly(trimAfterBigEvents(mux)))
 }
 
 // Document is the API's OpenAPI document, as JSON (served at /openapi.json too).
@@ -185,4 +187,33 @@ func trimAfterBigEvents(next http.Handler) http.Handler {
 			memtrim.Soon()
 		}
 	})
+}
+
+// running counts the requests being answered; their handlers may go on after the client is gone (the writes run on
+// contexts that nobody cancels), so a stop waits for them (WaitIdle).
+var running sync.WaitGroup
+
+// Track counts the requests of next as running until their handlers return.
+func Track(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		running.Add(1)
+		defer running.Done()
+		next.ServeHTTP(w, r)
+	})
+}
+
+// WaitIdle waits up to d for the running requests to return and tells whether they have. Call it once no new request can
+// come (after the server's Shutdown).
+func WaitIdle(d time.Duration) bool {
+	idle := make(chan struct{})
+	go func() {
+		running.Wait()
+		close(idle)
+	}()
+	select {
+	case <-idle:
+		return true
+	case <-time.After(d):
+		return false
+	}
 }
