@@ -109,8 +109,15 @@ func RequestLogin(r *http.Request) (*hub.Login, bool) {
 	if strings.EqualFold(scheme, "bearer") && pytext.Strip(value) != "" {
 		return &hub.Login{Token: pytext.Strip(value)}, false
 	}
-	if cookie, err := r.Cookie(CookieName); err == nil && cookie.Value != "" {
-		return &hub.Login{Token: cookie.Value}, true
+	// Of two cookies with one name the last counts, as Starlette's cookie parser has it
+	token := ""
+	for _, cookie := range r.Cookies() {
+		if cookie.Name == CookieName {
+			token = cookie.Value
+		}
+	}
+	if token != "" {
+		return &hub.Login{Token: token}, true
 	}
 	return nil, false
 }

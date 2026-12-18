@@ -17,6 +17,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/frankandreas/family-hub/go/hub"
+
 	"github.com/frankandreas/family-planner/backend-go/internal/api"
 	"github.com/frankandreas/family-planner/backend-go/internal/config"
 	"github.com/frankandreas/family-planner/backend-go/internal/crypto"
@@ -67,6 +69,9 @@ func serve(ctx context.Context, args []string) error {
 	if _, err := crypto.LoadKey(); err != nil {
 		return err
 	}
+	hubClient := &hub.Client{DefaultAppKey: "planner"}
+	// Addresses and the key's name only: never a token
+	slog.Info(fmt.Sprintf("Family hub: %s (logins at %s, app key %s)", hubClient.HubURL(), hubClient.PublicURL(), hubClient.AppKey()))
 	conn, err := db.Open(databaseURL())
 	if err != nil {
 		return err
@@ -81,7 +86,7 @@ func serve(ctx context.Context, args []string) error {
 	if err := db.Setup(conn, config.DataDir()); err != nil {
 		return err
 	}
-	return (&app{conn: conn, handler: api.New(api.Deps{DB: conn})}).serve(ctx, listener, stopWithin)
+	return (&app{conn: conn, handler: api.New(api.Deps{DB: conn, Hub: hubClient})}).serve(ctx, listener, stopWithin)
 }
 
 // stopWithin is how long stopping may take in all: Docker kills the app 10 seconds after the stop signal.
