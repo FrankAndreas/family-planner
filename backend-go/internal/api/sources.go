@@ -19,6 +19,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/frankandreas/family-planner/backend-go/internal/apierr"
 	"github.com/frankandreas/family-planner/backend-go/internal/crypto"
 	"github.com/frankandreas/family-planner/backend-go/internal/db"
 	"github.com/frankandreas/family-planner/backend-go/internal/db/q"
@@ -55,6 +56,12 @@ func (s *server) registerSources() {
 		OperationID: "add_source", Method: http.MethodPost, Path: "/api/sources", Tags: []string{"settings"},
 		Summary: "Add Source", DefaultStatus: http.StatusCreated,
 	}, true, func(ctx context.Context, in *struct{ Body SourceIn }) (*struct{ Body SourceOut }, error) {
+		// Huma's one-of check lets a null kind through (it is no string to tell the two apart by)
+		if in.Body.Kind != kindGoogle && in.Body.Kind != kindICloud {
+			return nil, &apierr.Error{Status: http.StatusUnprocessableEntity, Detail: []apierr.ValidationItem{
+				{Type: "union_tag_invalid", Loc: []any{"body"}, Msg: "Input tag does not match any of the expected tags: 'google_ical', 'icloud_caldav'"},
+			}}
+		}
 		out, err := s.addSource(context.WithoutCancel(ctx), in.Body)
 		if err != nil {
 			return nil, err

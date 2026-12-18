@@ -160,6 +160,17 @@ func TestEventsWithoutDatesOrWithBadOnesAre422WithAList(t *testing.T) {
 	}
 }
 
+// Python's date parser has no year 0 (year 1 is Python's own 500, which Go doesn't copy); found by the contract check
+func TestEventsRefuseYearZeroWithAList(t *testing.T) {
+	w := apitest.New(t)
+	for _, query := range []string{"/api/events?from=0000-01-01&to=0000-01-02", "/api/events?from=2026-11-01&to=0000-01-02"} {
+		r := w.Get(query)
+		if _, isList := r.Detail().([]any); r.Status != 422 || !isList {
+			t.Errorf("%s: %d %s", query, r.Status, r.Body)
+		}
+	}
+}
+
 type calendarOut struct {
 	ID     int64  `json:"id"`
 	Name   string `json:"name"`

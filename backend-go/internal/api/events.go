@@ -45,6 +45,14 @@ func (s *server) registerEvents() {
 		if err := errors.Join(err1, err2); err != nil {
 			return nil, unprocessable("bad_range")
 		}
+		// Pydantic's date has no year 0
+		for name, day := range map[string]time.Time{"from": from, "to": to} {
+			if day.Year() < 1 {
+				return nil, &apierr.Error{Status: http.StatusUnprocessableEntity, Detail: []apierr.ValidationItem{
+					{Type: "date_parsing", Loc: []any{"query", name}, Msg: "Input should be a valid date in the format YYYY-MM-DD, year 0 is out of range"},
+				}}
+			}
+		}
 		if !to.After(from) {
 			return nil, unprocessable("bad_range")
 		}

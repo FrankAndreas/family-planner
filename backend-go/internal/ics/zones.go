@@ -72,7 +72,27 @@ func wall(t time.Time) time.Time {
 func atWall(w time.Time, loc *time.Location) time.Time {
 	y, mo, d := w.Date()
 	h, mi, s := w.Clock()
-	return time.Date(y, mo, d, h, mi, s, w.Nanosecond(), loc)
+	return firstOccurrence(time.Date(y, mo, d, h, mi, s, w.Nanosecond(), loc))
+}
+
+// firstOccurrence is t, or the earlier moment with the same clock reading when the clocks went back and that reading
+// happened twice. time.Date may pick either; RFC 5545 and Python's zoneinfo (fold=0) take the first, 02:30 on the night
+// to winter time is 02:30+02:00.
+func firstOccurrence(t time.Time) time.Time {
+	_, now := t.Zone()
+	_, before := t.Add(-24 * time.Hour).Zone()
+	if before == now {
+		return t
+	}
+	y, mo, d := t.Date()
+	h, mi, s := t.Clock()
+	earlier := time.Date(y, mo, d, h, mi, s, t.Nanosecond(), time.UTC).Add(-time.Duration(before) * time.Second).In(t.Location())
+	ey, em, ed := earlier.Date()
+	eh, emi, es := earlier.Clock()
+	if earlier.Before(t) && ey == y && em == mo && ed == d && eh == h && emi == mi && es == s {
+		return earlier
+	}
+	return t
 }
 
 // addWall adds a duration to the clock reading in t's own zone, as Python does for an aware datetime plus a
