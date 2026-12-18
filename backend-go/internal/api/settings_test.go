@@ -567,7 +567,9 @@ func TestLimitsCountCodePoints(t *testing.T) {
 func TestPostWithAnUnknownKindOrMissingFieldsIs422WithAList(t *testing.T) {
 	w := apitest.New(t)
 	for _, body := range []map[string]any{{"kind": "other", "name": "x"}, {"kind": "google_ical", "name": "x"},
-		{"kind": "icloud_caldav", "name": "x", "apple_id": "ab", "password": "p"}, {"name": "x"}, {"kind": "google_ical", "name": "", "url": "u"}} {
+		{"kind": "icloud_caldav", "name": "x", "apple_id": "ab", "password": "p"}, {"name": "x"}, {"kind": "google_ical", "name": "", "url": "u"},
+		// Found by the contract check: a null kind was taken for iCloud's
+		{"kind": nil, "name": "x", "url": "u"}, {"kind": nil, "name": "x", "apple_id": "abc", "password": "p"}} {
 		r := w.Do("POST", "/api/sources", body, apitest.Login(admin))
 		if _, isList := r.Detail().([]any); r.Status != 422 || !isList {
 			t.Errorf("%v: %d %s", body, r.Status, r.Body)

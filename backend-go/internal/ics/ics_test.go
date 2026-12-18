@@ -382,3 +382,23 @@ func TestUtcNamesAreTheOnesWhoseTznameIsUtc(t *testing.T) {
 		}
 	}
 }
+
+// A clock reading that happens twice (the night the clocks go back) is the first of the two, as in RFC 5545 and Python's
+// zoneinfo (fold=0): found by the contract check, where Go took the second.
+func TestAClockReadingThatHappensTwiceIsTheFirst(t *testing.T) {
+	span := [2]time.Time{at(2027, 10, 30, 0, 0), at(2027, 11, 2, 0, 0)}
+	text := vcal(
+		evt("doppelt@test", "DTSTART;TZID=Europe/Zurich:20271031T020000", "DTEND;TZID=Europe/Zurich:20271031T033000"),
+		evt("woechentlich@test", "DTSTART;TZID=Europe/Zurich:20271024T020000", "DTEND;TZID=Europe/Zurich:20271024T030000",
+			"RRULE:FREQ=WEEKLY;COUNT=2", "EXDATE;TZID=Europe/Zurich:20271024T020000"),
+	)
+	got := occurrences(t, text, span)
+	if len(got) != 2 {
+		t.Fatalf("got %v, want two", got)
+	}
+	for _, o := range got {
+		if o.StartText() != "2027-10-31T02:00:00+02:00" || !o.Start.UTC().Equal(time.Date(2027, 10, 31, 0, 0, 0, 0, time.UTC)) {
+			t.Errorf("%s starts %s (%s UTC), want 2027-10-31T02:00:00+02:00", o.UID, o.StartText(), o.Start.UTC())
+		}
+	}
+}

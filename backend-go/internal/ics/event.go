@@ -92,7 +92,7 @@ func parseToken(token string, params ical.Params, planner *time.Location) (value
 	if err != nil || len(token) != 15 {
 		return value{}, fmt.Errorf("bad date-time")
 	}
-	return value{t: t, floating: tzid == ""}, nil
+	return value{t: firstOccurrence(t), floating: tzid == ""}, nil
 }
 
 func parseProp(p *ical.Prop, planner *time.Location) (value, error) {
