@@ -53,7 +53,7 @@ the whole branch.
 
 ## Approaches
 
-1. **`github.com/emersion/go-ical` to read feeds, `github.com/teambition/rrule-go` to expand repeats, and about 150
+1. **`github.com/emersion/go-ical` to read feeds, `github.com/teambition/rrule-go` (copied into the repo, see below) to expand repeats, and about 150
    lines of our own for the rest (picked).** go-ical is the parser behind go-webdav and is actively kept up. rrule-go
    is a port of python-dateutil's rrule, which `recurring-ical-events` uses, so repeat rules should come out the same
    in edge cases. Our own code replaces `recurring-ical-events` and `x-wr-timezone`. The comparison tests it directly.
@@ -71,7 +71,7 @@ family-inventory's `backend/` as the blueprint, and the hub client from `github.
 | fastapi, uvicorn, pydantic | Huma on net/http |
 | sqlalchemy, alembic | sqlc, mattn/go-sqlite3, our own migration step (below) |
 | icalendar | go-ical (reading), our own writer for the stored series text (go-ical's encoder if it does) |
-| recurring-ical-events | rrule-go plus our own code: EXDATE, RDATE, RECURRENCE-ID (also `RANGE=THISANDFUTURE` if Python handles it; the proof decides), end from DTEND/DURATION/default, overlap with a range, `STATUS:CANCELLED` |
+| recurring-ical-events | our copy of rrule-go (`internal/rrule`) plus our own code: EXDATE, RDATE, RECURRENCE-ID (also `RANGE=THISANDFUTURE` if Python handles it; the proof decides), end from DTEND/DURATION/default, overlap with a range, `STATUS:CANCELLED` |
 | x-wr-timezone | our own, about 20 lines: with `X-WR-TIMEZONE` set, a UTC time becomes the same moment in that zone before expanding. So a weekly 08:00Z event stays at 09:00 local after the switch to summer time, as Python has it |
 | tzdata, zoneinfo | `time/tzdata` embedded |
 | cryptography (AES-256-GCM) | `crypto/aes` + `crypto/cipher` (standard library) |
@@ -81,7 +81,27 @@ family-inventory's `backend/` as the blueprint, and the hub client from `github.
 
 **Missing or too weak:** no Go library matches `recurring-ical-events` or `x-wr-timezone`, so that part is our own
 code (approach 1). Custom time zones would have been the hardest part, and they are left out (below). Nothing else is
-missing. The plan pins the newest releases of go-ical and rrule-go and checks that both are still kept up.
+missing. go-ical is kept up (last change 2026-11-12) and its newest version is pinned.
+
+**rrule-go is copied and owned** (Andreas, 2026-12-18). Its last release, v1.8.2, is from January 2023, and its
+README calls it unmaintained. The maintained fork `kentonium3/rrule-go` (MIT) lists bugs in it that hit rules we must
+match. The fork itself is two months old, has grown to 4,600 lines and changes weekly, so we don't follow it either.
+Instead, v1.8.2 goes into `backend-go/internal/rrule` with its MIT notice:
+
+- **Stripped** from about 1,800 to about 1,000 lines. It keeps the engine (`rrule.go`, without BYEASTER, which isn't
+  iCalendar), the reading of rule text, and the helpers that are used. It drops `rruleset.go` (our expansion does
+  RDATE and EXDATE), rule writing, and Before/After/String. HOURLY and finer, BYHOUR/BYMINUTE/BYSECOND, BYWEEKNO and
+  BYYEARDAY stay: they share the engine's core.
+- **Four fixes taken by hand from the fork,** credited in the file:
+  - UNTIL stops the search in every zone. In the original, a rarely matching zoned rule with UNTIL searched until
+    the year 9999.
+  - BYDAY with numbered and plain days mixed matches either.
+  - An occurrence in the summer-time gap is produced, not dropped.
+  - A date-only EXDATE removes the occurrence on that date. This one is in our expansion, since the set is ours.
+- **A step budget** inside the iteration. A rule that needs more than a fixed number of steps stops with an error,
+  and only its event is skipped, as in Python. Go can't stop a looping goroutine from outside, so this must be in the
+  code.
+- **The upstream tests** for what we keep are kept, as a second check beside the comparison with Python.
 
 ## Time zones
 
@@ -120,7 +140,7 @@ The same invented feeds go through Python and Go, and the results are compared v
 - **When Go and Python differ** (Andreas, 2026-12-18):
   - Rules calendar apps create must match exactly: DAILY, WEEKLY, MONTHLY and YEARLY with INTERVAL, BYDAY (also with
     a number, like `2TU` or `-1FR`), BYMONTHDAY, BYMONTH, BYSETPOS, COUNT, UNTIL, WKST and EXDATE/RDATE. A difference
-    there is fixed in Go. If rrule-go is wrong, we fix it in a copy of rrule-go kept in the repo, only for that case.
+    there is fixed in Go, in our copy `internal/rrule` if the difference is there.
   - Rare parts (BYWEEKNO, BYYEARDAY, BYHOUR/BYMINUTE/BYSECOND, HOURLY and finer): a difference is listed under
     "Deliberate differences" with the rule and both results, and Andreas approves each one in the PR. The generator
     keeps these rules, so the proof names every gap instead of hiding it.
@@ -202,8 +222,10 @@ usable key, with the same hint as Python (missing, not base64, not 32 bytes). A 
 1. Skeleton: module, config and the window (3 months back, 13 ahead), database open and the `0003` step, health,
    `home_only`, encryption and the key check at start, `backup`/`restore` commands, Dockerfile, CI job.
 2. Logins: hub client, auth, `/api/me`, `/api/hub`, people refresh. → `migration-reviewer`.
-3. Calendar: `ics` parse and expand, the feeds, the random rules, `scripts/ics-reference.py` and its results,
-   `TestFeedsMatchPython`. → `migration-reviewer`.
+3a. Repeat rules: `internal/rrule` copied from rrule-go v1.8.2, stripped, the four fixes, the step budget, the
+   upstream tests.
+3b. Calendar: `ics` parse and expand, the feeds, the random rules, `scripts/ics-reference.py` and its results,
+   `TestFeedsMatchPython`. → `migration-reviewer` (covering 3a and 3b).
 4. Sync: HTTP client, Google, CalDAV, importer, per-source locks, scheduler with the nightly backup. →
    `migration-reviewer`.
 5. Screen and settings API: `/api/events`, `/api/calendars`, `/api/config`, sources, calendars, people, settings.
