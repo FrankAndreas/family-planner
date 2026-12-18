@@ -15,6 +15,7 @@ import (
 
 	"github.com/frankandreas/family-planner/backend-go/internal/auth"
 	"github.com/frankandreas/family-planner/backend-go/internal/config"
+	"github.com/frankandreas/family-planner/backend-go/internal/memtrim"
 )
 
 // Deps is what the handlers need. Its fields come with the parts that use them.
@@ -34,7 +35,7 @@ type healthOutput struct {
 // New returns the API handler. Everything goes through the home-only check (homeOnly) but /health.
 func New(deps Deps) http.Handler {
 	_, mux := newServer(deps)
-	return homeOnly(mux)
+	return homeOnly(trimAfterBigEvents(mux))
 }
 
 // Document is the API's OpenAPI document, as JSON (served at /openapi.json too).
@@ -149,5 +150,39 @@ func homeOnly(next http.Handler) http.Handler {
 			}
 		}
 		next.ServeHTTP(w, r)
+	})
+}
+
+// bigAnswer is the size from which an /api/events answer leaves memory worth giving back (62 days of a busy feed).
+const bigAnswer = 1 << 20
+
+// countWriter counts the bytes of an answer.
+type countWriter struct {
+	http.ResponseWriter
+	n int
+}
+
+func (c *countWriter) Write(b []byte) (int, error) {
+	n, err := c.ResponseWriter.Write(b)
+	c.n += n
+	return n, err
+}
+
+// Unwrap lets http.ResponseController reach the real writer.
+func (c *countWriter) Unwrap() http.ResponseWriter { return c.ResponseWriter }
+
+// trimAfterBigEvents asks memtrim to give the memory back after an /api/events answer of more than 1 MiB: the heap that
+// built it is larger than the process needs from then on, as after a large sync.
+func trimAfterBigEvents(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/events" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		c := &countWriter{ResponseWriter: w}
+		next.ServeHTTP(c, r)
+		if c.n > bigAnswer {
+			memtrim.Soon()
+		}
 	})
 }

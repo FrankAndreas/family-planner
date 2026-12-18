@@ -1,9 +1,4 @@
-import path from 'node:path';
 import { expect, request as playwrightRequest, type APIRequestContext, type Page } from '@playwright/test';
-
-// The Python with the backend's packages; a path is made absolute (Python warns about relative ones with "..")
-const configured = process.env.E2E_PYTHON ?? 'python3';
-export const PYTHON = configured.includes('/') ? path.resolve(configured) : configured;
 
 export const API = 'http://localhost:8100/api';
 export const HUB = 'http://localhost:8130';

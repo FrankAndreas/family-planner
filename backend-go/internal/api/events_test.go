@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/frankandreas/family-planner/backend-go/internal/apitest"
+	"github.com/frankandreas/family-planner/backend-go/internal/memtrim"
 )
 
 const weekQuery = "/api/events?from=2026-11-16&to=2026-11-23"
@@ -379,5 +380,31 @@ func TestEventsMergeMatchesPython(t *testing.T) {
 		have, _ := json.MarshalIndent(got, "", " ")
 		want, _ := json.MarshalIndent(reference.Events, "", " ")
 		t.Fatalf("events differ from Python's:\n%s\nwant\n%s", have, want)
+	}
+}
+
+// A big answer (a 62-day range of a busy feed) leaves the heap larger than the process needs: the memory is given back
+// soon after it, as after a large sync. A small one doesn't ask for it.
+func TestABigEventsAnswerAsksForTheMemoryBack(t *testing.T) {
+	w := apitest.New(t)
+	var busy []string
+	for i := range 150 {
+		busy = append(busy, apitest.VEventTitled(fmt.Sprintf("busy%d@test", i), strings.Repeat("Training ", 12),
+			"DTSTART;TZID=Europe/Zurich:20261101T160000", "DTEND;TZID=Europe/Zurich:20261101T173000", "RRULE:FREQ=DAILY"))
+	}
+	w.AddCalendar(apitest.VCal(busy...), apitest.Calendar{})
+	before := memtrim.Asked()
+	if r := w.Get(weekQuery); r.Status != 200 || len(r.Body) > 1<<20 {
+		t.Fatalf("week: %d, %d bytes", r.Status, len(r.Body))
+	}
+	if memtrim.Asked() != before {
+		t.Error("a small answer asked for the memory back")
+	}
+	r := w.Get("/api/events?from=2026-11-01&to=2027-01-01")
+	if r.Status != 200 || len(r.Body) <= 1<<20 {
+		t.Fatalf("62 days: %d, %d bytes: the test's feed is too small", r.Status, len(r.Body))
+	}
+	if memtrim.Asked() != before+1 {
+		t.Errorf("asked %d times after a big answer, want once", memtrim.Asked()-before)
 	}
 }
