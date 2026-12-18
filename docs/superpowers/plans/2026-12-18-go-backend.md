@@ -6,14 +6,14 @@
 and environment variables, much less memory.
 
 **Architecture:** family-inventory's `backend/` is the blueprint: Huma on net/http, sqlc over one SQLite connection,
-slog, the hub client from the shared module. The calendar logic is `internal/ics` (go-ical + rrule-go + our own
-expansion), proven against Python with committed reference results. Sync, scheduler and backups live in the same
+slog, the hub client from the shared module. The calendar logic is `internal/ics` (go-ical + our own copy of rrule-go in
+`internal/rrule` + our own expansion), proven against Python with committed reference results. Sync, scheduler and backups live in the same
 process, as in Python.
 
 **Tech Stack:** Go (`go 1.26.10` in go.mod, image `golang:1.27.5-trixie`), Huma v2.41.0, sqlc v1.31.1 (in
 `dev.Dockerfile`), mattn/go-sqlite3 v1.14.55, `github.com/frankandreas/family-hub/go` v0.2.0,
-`github.com/emersion/go-ical` (newest pseudo-version, 2026-11-12 at writing), `github.com/teambition/rrule-go`
-v1.8.2, `log/slog`, standard `testing`.
+`github.com/emersion/go-ical` (newest pseudo-version, 2026-11-12 at writing), `internal/rrule` (copied from
+`github.com/teambition/rrule-go` v1.8.2, not a dependency), `log/slog`, standard `testing`.
 
 **Spec:** `docs/superpowers/specs/2026-12-18-go-backend-design.md`
 
@@ -42,17 +42,18 @@ v1.8.2, `log/slog`, standard `testing`.
   BYSETPOS, COUNT, UNTIL, WKST, EXDATE, RDATE must match Python. A difference in BYWEEKNO, BYYEARDAY, BYHOUR/BYMINUTE/
   BYSECOND or HOURLY and finer goes to `accepted.json` and the spec's "Deliberate differences", for Andreas to
   approve in the PR.
-- rrule-go's last release is from January 2023. If it is wrong for a rule that must match, copy it to
-  `backend-go/internal/rrule` (with its BSD licence) and fix it there. No other fork.
+- Repeat rules come from our own `backend-go/internal/rrule`, copied from teambition/rrule-go v1.8.2 (MIT notice
+  kept). `go.mod` has no rrule-go module, neither the original nor a fork. Fixes taken from `kentonium3/rrule-go` are
+  copied by hand and credited in a comment.
 - Each porter stages by path (`git add <files>`), never `git add -A`/`-a`, and ends its task with one commit. Commit
   messages follow Conventional Commits with the session's trailers.
 
 ## Review Focus
 
 1. **A feed with one bad line among hundreds of good events** (a property in lowercase, a broken fold, a date like
-   `20261340`): every other event is shown, as in Python. → Task 3, `TestOneBadLineCostsOnlyItsEvent`.
+   `20261340`): every other event is shown, as in Python. → Task 3b, `TestOneBadLineCostsOnlyItsEvent`.
 2. **A weekly event created in Google in winter, viewed in summer** (UTC times, `X-WR-TIMEZONE:Europe/Zurich`): it
-   stays at the same local hour. → Task 3, feed `xwr-weekly-over-dst.ics`.
+   stays at the same local hour. → Task 3b, feed `xwr-weekly-over-dst.ics`.
 3. **A parent clicks "Jetzt aktualisieren" while the scheduler is syncing the same source**: one download, both see
    the result, no "database is locked". → Task 4, `TestASyncThatWaitedForAnotherUsesItsResult`.
 4. **iCloud or Google is slow** (20 s per request) while the wall asks for events: the wall answers at once. →
@@ -73,6 +74,7 @@ v1.8.2, `log/slog`, standard `testing`.
 | `internal/nightly` | nightly backups in `data/backups` |
 | `internal/apierr`, `internal/pytext` | from family-inventory |
 | `internal/auth`, `internal/people` | hub login, CSRF, renew, people refresh |
+| `internal/rrule` | our copy of rrule-go v1.8.2: the repeat-rule engine |
 | `internal/ics` (+ `testdata/`) | read, write, expand; the proof |
 | `internal/sources` (`fetch.go`, `google.go`, `caldav.go`, `importer.go`), `internal/sources/fakeweb` | sync and its fakes |
 | `internal/scheduler` | the 300 s loop and the 03:00 backup |
@@ -157,12 +159,49 @@ beside them; `internal/apitest` gets the fake hub from `family-hub/go/hub/fakehu
 - [ ] **Step 5:** Commit `feat(backend-go): hub logins`.
 - [ ] **Step 6:** Run `migration-reviewer` on this task (logins, CSRF, hosts). Fix its findings before Task 3.
 
-### Task 3: Calendar → `migration-reviewer`
+### Task 3a: Repeat rules (`internal/rrule`)
+
+**Files:** `internal/rrule/{LICENSE,README.md,rrule.go,str.go,util.go}` and the kept upstream tests
+(`rrule_test.go`, `str_test.go`).
+
+**Interfaces:**
+- Produces: `rrule.ROption` (Freq, Dtstart, Interval, Wkst, Count, Until, Bysetpos, Bymonth, Bymonthday, Byyearday,
+  Byweekno, Byweekday, Byhour, Byminute, Bysecond); `rrule.StrToROptionInLocation(text string, loc *time.Location)
+  (*rrule.ROption, error)`; `rrule.NewRRule(opt rrule.ROption) (*rrule.RRule, error)`;
+  `(*rrule.RRule).Between(after, before time.Time, inc bool) ([]time.Time, error)` and
+  `(*rrule.RRule).All() ([]time.Time, error)`; `rrule.ErrTooManySteps`. Unlike upstream, both return an error so the
+  step budget can stop them.
+
+- [ ] **Step 1: Copy.** Take `rrule.go`, `str.go`, `util.go` and their tests from the module cache
+  (`scripts/go-dev.sh go mod download -json github.com/teambition/rrule-go@v1.8.2`). Add the MIT `LICENSE`, and a
+  `README.md` naming the source version and listing every change since then. Package `rrule`.
+- [ ] **Step 2: Strip.** Remove BYEASTER, rule writing (`String`, `RRuleString`), `Before`/`After`, `Set` and
+  `rruleset.go`, `StrToRRuleSet*` and `StrToDates*`, along with their tests. Keep HOURLY and finer,
+  BYHOUR/BYMINUTE/BYSECOND, BYWEEKNO and BYYEARDAY. The kept upstream tests pass: `scripts/go-dev.sh go test
+  ./internal/rrule/`.
+- [ ] **Step 3: Failing tests for the fixes**, each with its upstream case in a comment:
+  - `TestUntilStopsAZonedRuleThatRarelyMatches`: DTSTART `TZID=Europe/Zurich` 2026-11-05 09:00,
+    `FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30;UNTIL=20270101T000000Z` gives no dates within 100 ms.
+  - `TestMixedNumberedAndPlainWeekdays`: `FREQ=MONTHLY;BYDAY=-5MO,TU` from 2026-11-03 gives every Tuesday of
+    2026-12, a month without a fifth-last Monday.
+  - `TestOccurrenceInTheSummerTimeGap`: DTSTART Zurich 2027-03-27 02:30, `FREQ=DAILY;COUNT=3` gives three dates,
+    the second on 2027-03-28. Its time must equal Python's; the reference script in Task 3b also checks it.
+  - `TestStepBudgetStopsANeverMatchingRule`: `FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30` without an end returns
+    `ErrTooManySteps` within 100 ms.
+- [ ] **Step 4: Implement the fixes.** Read the matching changes in `kentonium3/rrule-go` (v1.13.0 CHANGELOG: UNTIL
+  in every time zone #46, mixed BYDAY #48, nonexistent local time in v1.10.0) and port only those lines. Credit them
+  in a comment. Add a step counter in the iterator: a fixed budget of 100,000 period steps per call. The date-only
+  EXDATE fix belongs in Task 3b's expansion.
+- [ ] **Step 5:** All `internal/rrule` tests pass, and `go.mod` has no rrule-go.
+- [ ] **Step 6:** Commit `feat(backend-go): own copy of rrule-go with four fixes`.
+
+### Task 3b: Calendar → `migration-reviewer`
 
 **Files:** `internal/ics/{read.go,write.go,expand.go,zones.go}`, `internal/ics/ics_test.go`,
 `internal/ics/feeds_test.go`, `internal/ics/testdata/{feeds,random}/`, `scripts/ics-reference.py`.
 
 **Interfaces:**
+- Consumes: `internal/rrule` from Task 3a.
 - Produces: `ics.ErrNotACalendar`;
   `ics.Parse(text string, window [2]time.Time, zone *time.Location) ([]ics.Series, error)`;
   `ics.Series{UID, ICS string; FirstStart time.Time /* UTC */; LastEnd *time.Time /* nil: no end */}`;
@@ -212,7 +251,9 @@ beside them; `internal/apitest` gets the fake hub from `family-hub/go/hub/fakehu
     skip a group that fails (warn with the error type).
   - **X-WR-TIMEZONE:** a UTC value becomes the same moment in that zone, in DTSTART, DTEND, RECURRENCE-ID, EXDATE,
     RDATE and UNTIL, as `x_wr_timezone.to_standard` does.
-  - **Expanding:** rrule-go set (RRULE, RDATE, EXDATE) in DTSTART's zone. Overrides replace their RECURRENCE-ID
+  - **Expanding:** `rrule` gives the RRULE dates in DTSTART's zone. Our code adds RDATE and removes EXDATE; a
+    date-only EXDATE removes every occurrence on that date. A rule that fails (`ErrTooManySteps`, a bad rule) skips
+    only its series. Overrides replace their RECURRENCE-ID
     (and with `RANGE=THISANDFUTURE` the later ones, if Python does). `STATUS:CANCELLED` is dropped. The end is DTEND,
     else DTSTART+DURATION, else +1 day for a date and +0 for a time. An occurrence is kept when it overlaps
     [start, end) exactly as `recurring_ical_events.between`; the reference JSON settles the zero-length and boundary
@@ -225,8 +266,8 @@ beside them; `internal/apitest` gets the fake hub from `family-hub/go/hub/fakehu
 - [ ] **Step 5:** All tests pass. Any accepted random difference is listed in `accepted.json` with the rule and both
   results, and copied into the spec's "Deliberate differences".
 - [ ] **Step 6:** Commit `feat(backend-go): calendar reading and expansion, proven against Python`.
-- [ ] **Step 7:** Run `migration-reviewer` on this task (the proof's coverage, the parity rule A, time zones). Fix
-  its findings before Task 4.
+- [ ] **Step 7:** Run `migration-reviewer` on Tasks 3a and 3b: the copy and its fixes against upstream and the
+  fork, the proof's coverage, the parity rule A, and time zones. Fix its findings before Task 4.
 
 ### Task 4: Sync and scheduler → `migration-reviewer`
 
