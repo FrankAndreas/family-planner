@@ -273,7 +273,19 @@ BYEASTER, `X-WR-TIMEZONE` with a non-standard name) were approved by Andreas on 
 - A sync that is cancelled (shutdown, a caller that hung up) records nothing on the source; Python has no such case.
 - `Stop` runs beside the HTTP `Shutdown`, not before it, and after 30 s cancels the running sync (Python can't stop its
   thread). This needs compose's `stop_grace_period` of 40s.
-- To be filled in by the porters and the proof, as in brightville's design: strict JSON types where Pydantic coerces,
+- Start and restore (Task 1): a non-empty database without `alembic_version` is refused at start; `restore` accepts a `0002` and a `0003` database; an unknown `TZ` refuses the start.
+- The key and the stored logins (Task 1): a key file with a line break inside counts as not base64; a stored token that is too short, or opens to bytes that are not UTF-8, is `source_key`.
+- The hub's colour `""` (hub client v0.2.0) is stored as NULL and sent as `null`; Python keeps `""` (`/api/people`, the `people` table).
+- Order of refusals (Task 2): an unreadable JSON body on a route that needs a login: 401 or 403 first, then 422; Python reads the body first and says 422.
+- `HEAD` on the read routes (`/api/events`, `/api/calendars`, `/api/config`, `/api/hub`, `/api/me`, `/api/sources`, `/health`) answers 200 as `GET` does without a body; Python answers 405.
+- Strict JSON types (Task 5): Go refuses where Pydantic's lax mode coerces (`"visible": 1`, `"true"`, `"person_id": "1"` or `1.0`, `"enabled": "false"`); 422 with Huma's list, where Python reads the value.
+- `/api/events` dates are exactly `YYYY-MM-DD`; Pydantic also reads a timestamp, `20261201`, an ISO week, a date with a time, and padded text. Year 0 is refused by both (422); `from=0001-01-01` is Python's 500 (an overflow in its zone conversion), Go's empty list.
+- The wording of a 422's list (`msg`, `type`) is Huma's, never the input; the status and that `detail` is a list are the same.
+- A source deleted while its sync runs: the route answers 404 `not_found`; Python's answer is a 500.
+- Answers of the framework (found by the proof; the frontend never meets them): a path that is no route and a method that is not a route's (404, 405) answer in plain text (`404 page not found`, `Method Not Allowed`) where Python says `{"detail": "Not Found"}`, and a 405's `Allow` lists `HEAD`; `/api/sources/` with a slash is a 404 where Python redirects (307); a malformed `Host` header is refused by Go's own server (400, its own text); a JSON body sent without a content type is read, with `text/plain` or a form it is 415 (Python: 422); a body that is not UTF-8 (Python 400), contains `NaN` (Python 500) or starts with a byte order mark (Python reads it) is a 422 in Go.
+- Whole numbers in a path (`/api/sources/2.0`, one beyond 64 bits): Go 422 `invalid integer`; Python reads `2.0` as 2 (then 404) and answers 500 for the big one.
+- The step budget (see above) also ends a repeating event asked for far in the future: a weekly event in a week more than about 1,900 years ahead (a daily one: 270), such as `/api/events?from=4000-06-07&to=4000-06-14`, is empty in Go. Python shows it (and needs about 250 MB at year 9000).
+- The stored text of an iCloud login is JSON without the spaces Python writes after `:` and `,`; both read either.
   the wording of 422 details, and the hub colour `""` stored as NULL (hub client v0.2.0).
 
 ## Left to the builder
