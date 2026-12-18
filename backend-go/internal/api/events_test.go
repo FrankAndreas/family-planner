@@ -294,7 +294,7 @@ func TestABadStoredSeriesDoesNotBreakTheWall(t *testing.T) {
 	}
 }
 
-func TestCalendarsAndConfigTimesCarryUTC(t *testing.T) {
+func TestCalendarsAndConfigTimesCarryUtc(t *testing.T) {
 	w := apitest.New(t)
 	w.AddCalendar(apitest.Fussball, apitest.Calendar{})
 	found := calendars(t, w)
