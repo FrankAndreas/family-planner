@@ -13,6 +13,7 @@ import (
 	"github.com/frankandreas/family-planner/backend-go/internal/db"
 	"github.com/frankandreas/family-planner/backend-go/internal/db/q"
 	"github.com/frankandreas/family-planner/backend-go/internal/ics"
+	"github.com/frankandreas/family-planner/backend-go/internal/memtrim"
 	"github.com/frankandreas/family-planner/backend-go/internal/store"
 )
 
@@ -113,6 +114,8 @@ func SyncSource(ctx context.Context, conn *sql.DB, sourceID int64, force bool) e
 		}
 	}
 	defer func() { <-lock }()
+	// A big feed leaves the heap larger than the process needs: give it back a moment after the round
+	defer memtrim.Soon()
 	src, err := q.New(conn).GetSource(ctx, sourceID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrSourceGone
