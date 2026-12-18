@@ -12,12 +12,16 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
 	"golang.org/x/text/encoding"
+	"golang.org/x/text/encoding/charmap"
 	"golang.org/x/text/encoding/htmlindex"
 	"golang.org/x/text/encoding/ianaindex"
 
@@ -31,9 +35,21 @@ var Transport http.RoundTripper
 // Now is the clock of the sync (the window of events, the stamps on sources). Tests set it.
 var Now = time.Now
 
+// The time and size limits of a request. Python's httpx has 20 s per phase (connect, read of each piece of the body)
+// and no total and no size limit; the planner adds a total per request and a cap on the body, so one source can't hold
+// the sync loop forever or fill the container's memory (spec: Deliberate differences). Tests change them.
+var (
+	// ReadIdleTimeout: nothing arrives for this long (also while waiting for the headers) and the request ends.
+	ReadIdleTimeout = 20 * time.Second
+	// RequestDeadline is the most a whole request may take, whatever arrives in between.
+	RequestDeadline = 2 * time.Minute
+	// MaxBody is the most bytes a response body may have; more is source_invalid.
+	MaxBody int64 = 32 << 20
+)
+
 const (
-	timeoutSeconds = 20
-	maxRedirects   = 20
+	phaseTimeout = 20 * time.Second // dial, TLS handshake, response headers
+	maxRedirects = 20
 )
 
 // The error codes a source can have.
@@ -63,101 +79,217 @@ func httpError(status int) error {
 	return fail(CodeUnreachable)
 }
 
-func client() *http.Client {
-	rt := Transport
-	if rt == nil {
-		rt = http.DefaultTransport
+var defaultTransport = sync.OnceValue(func() http.RoundTripper {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.DialContext = (&net.Dialer{Timeout: phaseTimeout, KeepAlive: 30 * time.Second}).DialContext
+	t.TLSHandshakeTimeout = phaseTimeout
+	t.ResponseHeaderTimeout = phaseTimeout
+	return t
+})
+
+func transport() http.RoundTripper {
+	if Transport != nil {
+		return Transport
 	}
-	return &http.Client{
-		Transport: rt,
-		Timeout:   timeoutSeconds * time.Second,
-		CheckRedirect: func(_ *http.Request, via []*http.Request) error {
-			if len(via) > maxRedirects {
-				return errors.New("too many redirects") // never shown: do() turns every failure into a code
-			}
-			return nil
-		},
-	}
+	return defaultTransport()
 }
 
-// request is a request to a source. An address that isn't one is source_invalid (httpx's InvalidURL); the parse error
-// carries the address and is dropped.
-func request(ctx context.Context, method, rawURL string, body []byte) (*http.Request, error) {
+// request is a request to a source. An address that isn't one is invalidCode (httpx's InvalidURL: Google says
+// source_invalid, CalDAV source_unreachable); the parse error carries the address and is dropped.
+func request(ctx context.Context, method, rawURL string, body []byte, invalidCode string) (*http.Request, error) {
 	var reader io.Reader
 	if body != nil {
 		reader = bytes.NewReader(body)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, rawURL, reader)
 	if err != nil {
-		return nil, fail(CodeInvalid)
+		return nil, fail(invalidCode)
 	}
 	req.Header.Set("User-Agent", "family-planner")
 	return req, nil
 }
 
-// do sends the request and reads the answer: a network error is source_unreachable (its text has the URL and is
-// dropped), a status from 400 on is its code. A canceled ctx is its own error.
-func do(ctx context.Context, req *http.Request) (body []byte, header http.Header, err error) {
-	resp, err := client().Do(req)
-	if err != nil {
-		if ctx.Err() != nil {
-			return nil, nil, ctx.Err()
+// origin is the scheme, host and port as httpx compares them for dropping credentials.
+func sameOrigin(a, b *url.URL) bool {
+	port := func(u *url.URL) string {
+		if p := u.Port(); p != "" {
+			return p
 		}
-		return nil, nil, fail(CodeUnreachable)
+		if u.Scheme == "https" {
+			return "443"
+		}
+		return "80"
+	}
+	if !strings.EqualFold(a.Hostname(), b.Hostname()) {
+		return false
+	}
+	if a.Scheme == b.Scheme && port(a) == port(b) {
+		return true
+	}
+	return a.Scheme == "http" && b.Scheme == "https" && port(a) == "80" && port(b) == "443" // an upgrade
+}
+
+// send makes the request and follows redirects as httpx does: 303 becomes GET (HEAD stays), 301 and 302 turn only a POST
+// into GET, everything else (307, 308, and PROPFIND or REPORT through a 301) keeps method and body. Up to 20 hops;
+// credentials go only to the same origin.
+func send(ctx context.Context, req *http.Request) (*http.Response, error) {
+	c := &http.Client{Transport: transport(), CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	for hops := 0; ; hops++ {
+		resp, err := c.Do(req)
+		if err != nil {
+			return nil, err
+		}
+		code := resp.StatusCode
+		location := resp.Header.Get("Location")
+		if (code != 301 && code != 302 && code != 303 && code != 307 && code != 308) || location == "" {
+			return resp, nil
+		}
+		resp.Body.Close()
+		if hops >= maxRedirects {
+			return nil, errors.New("too many redirects")
+		}
+		target, err := req.URL.Parse(location)
+		if err != nil {
+			return nil, err
+		}
+		method := req.Method
+		if code == 303 && method != http.MethodHead || (code == 301 || code == 302) && method == http.MethodPost {
+			method = http.MethodGet
+		}
+		next, err := http.NewRequestWithContext(ctx, method, target.String(), nil)
+		if err != nil {
+			return nil, err
+		}
+		next.Header = req.Header.Clone()
+		if method == req.Method && req.GetBody != nil {
+			if next.Body, err = req.GetBody(); err != nil {
+				return nil, err
+			}
+			next.GetBody, next.ContentLength = req.GetBody, req.ContentLength
+		} else {
+			next.Header.Del("Content-Type")
+			next.Header.Del("Content-Length")
+			next.Header.Del("Transfer-Encoding")
+		}
+		if !sameOrigin(req.URL, target) {
+			next.Header.Del("Authorization")
+		}
+		req = next
+	}
+}
+
+// do sends the request and reads the answer: a network error is source_unreachable (its text has the URL and is
+// dropped), a status from 400 on is its code, a body over MaxBody is source_invalid. A canceled ctx is its own error.
+// The request ends when nothing arrives for ReadIdleTimeout, or after RequestDeadline in all.
+func do(ctx context.Context, req *http.Request) (body []byte, header http.Header, err error) {
+	inner, cancel := context.WithCancel(ctx)
+	defer cancel()
+	total := time.AfterFunc(RequestDeadline, cancel)
+	defer total.Stop()
+	idle := time.AfterFunc(ReadIdleTimeout, cancel)
+	defer idle.Stop()
+	failed := func() error {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return fail(CodeUnreachable)
+	}
+	resp, err := send(inner, req.WithContext(inner))
+	if err != nil {
+		return nil, nil, failed()
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 400 {
 		return nil, nil, httpError(resp.StatusCode)
 	}
-	body, err = io.ReadAll(resp.Body)
-	if err != nil {
-		if ctx.Err() != nil {
-			return nil, nil, ctx.Err()
-		}
-		return nil, nil, fail(CodeUnreachable)
+	if resp.ContentLength > MaxBody {
+		return nil, nil, fail(CodeInvalid)
 	}
-	return body, resp.Header, nil
+	var out bytes.Buffer
+	if resp.ContentLength > 0 {
+		out.Grow(int(resp.ContentLength))
+	}
+	chunk := make([]byte, 32<<10)
+	for {
+		n, err := io.LimitReader(resp.Body, MaxBody+1-int64(out.Len())).Read(chunk)
+		out.Write(chunk[:n])
+		idle.Reset(ReadIdleTimeout)
+		if int64(out.Len()) > MaxBody {
+			return nil, nil, fail(CodeInvalid)
+		}
+		if err == io.EOF {
+			return out.Bytes(), resp.Header, nil
+		}
+		if err != nil {
+			return nil, nil, failed()
+		}
+	}
 }
 
 // decodeText is httpx's response.text: the body in the charset of the Content-Type, or else as UTF-8; whatever isn't
 // valid is U+FFFD. A charset the planner doesn't know counts as none.
 func decodeText(body []byte, contentType string) string {
-	if enc := charsetEncoding(contentType); enc != nil {
-		if out, err := enc.NewDecoder().Bytes(body); err == nil {
-			return string(out)
+	name := charsetName(contentType)
+	switch normalize(name) {
+	case "":
+	case "utf8", "utf_8", "u8", "utf", "cp65001":
+		return utf8Replace(body)
+	case "ascii", "us_ascii", "646", "ansi_x3.4_1968", "iso646_us", "us":
+		out := []rune(nil)
+		for _, b := range body {
+			if b < 0x80 {
+				out = append(out, rune(b))
+			} else {
+				out = append(out, '\uFFFD')
+			}
+		}
+		return string(out)
+	default:
+		if enc := lookupCharset(name); enc != nil {
+			if out, err := enc.NewDecoder().Bytes(body); err == nil {
+				return string(out)
+			}
 		}
 	}
 	return utf8Replace(body)
 }
 
-// charsetEncoding is the encoding the Content-Type's charset names, nil when it has none or it is unknown (httpx's
-// charset_encoding with codecs.lookup).
-func charsetEncoding(contentType string) encoding.Encoding {
+// charsetName is the charset the Content-Type names ("" when it has none), as httpx reads it.
+func charsetName(contentType string) string {
 	_, params, ok := strings.Cut(contentType, ";")
 	if !ok {
-		return nil
+		return ""
 	}
 	for _, param := range strings.Split(params, ";") {
 		name, value, found := strings.Cut(param, "=")
-		if !found || strings.ToLower(pytext.Strip(name)) != "charset" {
-			continue
+		if found && strings.ToLower(pytext.Strip(name)) == "charset" {
+			return strings.Trim(pytext.Strip(value), `"'`)
 		}
-		return lookupCharset(strings.Trim(pytext.Strip(value), `"'`))
 	}
-	return nil
+	return ""
 }
 
-// lookupCharset finds a charset by its IANA name first (ISO-8859-1 is Latin-1, not the browsers' Windows-1252, as in
-// Python), then by the WHATWG labels.
+// normalize is how Python's codecs.lookup reads a name: lower case, hyphens and spaces as underscores.
+func normalize(name string) string {
+	return strings.NewReplacer("-", "_", " ", "_").Replace(strings.ToLower(pytext.Strip(name)))
+}
+
+// lookupCharset finds the encoding of a charset name, nil when it is none the planner knows. Python's aliases come
+// first (ISO-8859-1 and "latin-1" are real Latin-1, not the browsers' Windows-1252), then the IANA names, then the
+// WHATWG labels; the labels that mean "replacement" are no encoding.
 func lookupCharset(name string) encoding.Encoding {
-	if name == "" {
+	switch normalize(name) {
+	case "":
 		return nil
+	case "latin1", "latin_1", "latin", "l1", "iso8859_1", "iso_8859_1", "iso8859", "8859", "cp819", "iso_ir_100", "ibm819":
+		return charmap.ISO8859_1
+	case "cp1252", "windows_1252", "1252":
+		return charmap.Windows1252
 	}
-	if enc, err := ianaindex.IANA.Encoding(name); err == nil && enc != nil {
-		return enc
-	}
-	if enc, err := htmlindex.Get(name); err == nil {
-		return enc
+	for _, try := range []func(string) (encoding.Encoding, error){ianaindex.IANA.Encoding, htmlindex.Get} {
+		if enc, err := try(name); err == nil && enc != nil && enc != encoding.Replacement {
+			return enc
+		}
 	}
 	return nil
 }

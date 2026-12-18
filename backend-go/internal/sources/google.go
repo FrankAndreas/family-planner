@@ -28,7 +28,7 @@ func GoogleAddress(url string) string {
 }
 
 func download(ctx context.Context, url string) (string, error) {
-	req, err := request(ctx, "GET", GoogleAddress(url), nil)
+	req, err := request(ctx, "GET", GoogleAddress(url), nil, CodeInvalid)
 	if err != nil {
 		return "", err
 	}

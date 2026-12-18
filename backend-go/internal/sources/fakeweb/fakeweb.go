@@ -4,6 +4,7 @@ package fakeweb
 
 import (
 	"bytes"
+	"context"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 )
 
@@ -29,6 +31,17 @@ type route struct {
 	contentType string
 	body        []byte
 	fail        bool
+	location    string
+	trickle     *trickle
+}
+
+// trickle is a body that arrives in pieces, with a pause before each, for as long as the request lives.
+type trickle struct {
+	body  []byte
+	chunk int
+	every time.Duration
+	// forever repeats the body without end
+	forever bool
 }
 
 // Web answers requests by URL. Requests, Before and DAV may be read and set by the test; the web is safe to use from the
@@ -63,6 +76,21 @@ func (w *Web) Respond(url string, status int, contentType string, body []byte) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.routes[url] = route{status: status, contentType: contentType, body: body}
+}
+
+// Redirect makes url answer with a redirect (301, 302, 303, 307 or 308) to location.
+func (w *Web) Redirect(url string, status int, location string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.routes[url] = route{status: status, location: location}
+}
+
+// Trickle makes url answer 200 with a body that comes chunk bytes at a time, every pause, and of unknown length; it
+// ends with the request (a canceled context). forever repeats the body without end.
+func (w *Web) Trickle(url string, body []byte, chunk int, every time.Duration, forever bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.routes[url] = route{status: http.StatusOK, trickle: &trickle{body, chunk, every, forever}}
 }
 
 // Fail makes a request to url fail as a connection that can't be made. The error carries the URL, as httpx's did:
@@ -106,8 +134,53 @@ func (w *Web) RoundTrip(req *http.Request) (*http.Response, error) {
 	if r.fail {
 		return nil, fmt.Errorf("dial tcp: cannot connect to %s", req.URL)
 	}
-	return respond(req, r.status, r.contentType, r.body), nil
+	resp := respond(req, r.status, r.contentType, r.body)
+	if r.location != "" {
+		resp.Header.Set("Location", r.location)
+	}
+	if t := r.trickle; t != nil {
+		resp.Header.Del("Content-Length")
+		resp.ContentLength = -1
+		resp.Body = &trickleBody{ctx: req.Context(), t: t}
+	}
+	return resp, nil
 }
+
+type trickleBody struct {
+	ctx context.Context
+	t   *trickle
+	pos int
+}
+
+func (b *trickleBody) Read(p []byte) (int, error) {
+	if b.pos >= len(b.t.body) && !b.t.forever {
+		return 0, io.EOF
+	}
+	if b.t.every > 0 {
+		select {
+		case <-time.After(b.t.every):
+		case <-b.ctx.Done():
+			return 0, b.ctx.Err()
+		}
+	} else if b.ctx.Err() != nil {
+		return 0, b.ctx.Err()
+	}
+	n := 0
+	for n < len(p) && n < b.t.chunk {
+		if b.pos >= len(b.t.body) {
+			if !b.t.forever {
+				break
+			}
+			b.pos = 0
+		}
+		c := copy(p[n:min(len(p), n+b.t.chunk-n)], b.t.body[b.pos:])
+		n += c
+		b.pos += c
+	}
+	return n, nil
+}
+
+func (b *trickleBody) Close() error { return nil }
 
 func respond(req *http.Request, status int, contentType string, body []byte) *http.Response {
 	h := http.Header{}
@@ -133,7 +206,7 @@ const (
 // Calendar is one calendar of the fake iCloud.
 type Calendar struct {
 	Name      string
-	CTag      int
+	CTag      string
 	Component string
 	// Events: event href -> iCalendar text
 	Events map[string]string
@@ -169,7 +242,7 @@ func (d *DAV) Calendar(slug, name string, events map[string]string, component ..
 	if events == nil {
 		events = map[string]string{}
 	}
-	d.calendars[href] = &Calendar{Name: name, CTag: 1, Component: comp, Events: events}
+	d.calendars[href] = &Calendar{Name: name, CTag: "1", Component: comp, Events: events}
 	return href
 }
 
@@ -178,7 +251,15 @@ func (d *DAV) Change(href string, events map[string]string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.calendars[href].Events = events
-	d.calendars[href].CTag++
+	n, _ := strconv.Atoi(d.calendars[href].CTag)
+	d.calendars[href].CTag = strconv.Itoa(n + 1)
+}
+
+// SetCTag sets the ctag of a calendar to any text.
+func (d *DAV) SetCTag(href, ctag string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.calendars[href].CTag = ctag
 }
 
 // Remove takes a calendar away.
@@ -254,7 +335,7 @@ func (d *DAV) roundTrip(req *http.Request, body string) (*http.Response, error) 
 			items = append(items, xmlResponse(strings.TrimPrefix(href, shard),
 				"<d:displayname>"+escape(cal.Name)+"</d:displayname>"+
 					"<d:resourcetype><d:collection/><c:calendar/></d:resourcetype>"+
-					"<cs:getctag>"+strconv.Itoa(cal.CTag)+"</cs:getctag>"+
+					"<cs:getctag>"+cal.CTag+"</cs:getctag>"+
 					`<c:supported-calendar-component-set><c:comp name="`+cal.Component+`"/>`+
 					"</c:supported-calendar-component-set>"))
 		}

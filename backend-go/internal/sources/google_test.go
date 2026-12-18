@@ -20,7 +20,7 @@ const (
 	otherURL  = "https://calendar.google.com/calendar/ical/b%40example.com/private-x/basic.ics"
 )
 
-var one = vcal(vevent("one@test", "DTSTART;TZID=Europe/Zurich:20261105T090000"))
+var one = vcal(veventSummary("one@test", "Zahnarzt", "DTSTART;TZID=Europe/Zurich:20261105T090000"))
 
 func (e *env) addGoogle(url, name string) int64 { return e.addSource("google_ical", name, url) }
 
@@ -86,7 +86,7 @@ func TestChangedFeedReplacesEvents(t *testing.T) {
 	}
 }
 
-func TestHTMLNoContent200KeepsOldEventsAndSetsSourceInvalid(t *testing.T) {
+func TestHTML200KeepsOldEventsAndSetsSourceInvalid(t *testing.T) {
 	e := newEnv(t)
 	e.web.Set(googleURL, fussball)
 	id := e.addGoogle(googleURL, "Mama")

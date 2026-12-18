@@ -133,7 +133,7 @@ func TestNewRemoteCalendarAddedDisabledRemovedOneDeleted(t *testing.T) {
 	}
 }
 
-func TestStatus401SourceAuthWithNormalPassword(t *testing.T) {
+func Test401SourceAuthWithNormalPassword(t *testing.T) {
 	e := newEnv(t)
 	id := e.addICloud("mein-apple-passwort")
 	e.sync(id)
