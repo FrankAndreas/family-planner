@@ -1,0 +1,110 @@
+{
+ "series": [
+  {
+   "uid": "kurs@planner-test",
+   "first_start": "2026-11-10T17:00:00",
+   "last_end": "2026-11-16T17:30:00"
+  }
+ ],
+ "ranges": [
+  {
+   "from": "2026-10-01T00:00:00+02:00",
+   "to": "2026-11-01T00:00:00+01:00",
+   "occurrences": []
+  },
+  {
+   "from": "2026-11-01T00:00:00+01:00",
+   "to": "2026-12-01T00:00:00+01:00",
+   "occurrences": [
+    {
+     "uid": "kurs@planner-test",
+     "start": "2026-11-10T18:00:00+01:00",
+     "end": "2026-11-10T19:00:00+01:00",
+     "all_day": false,
+     "title": "Kurs",
+     "location": "",
+     "description": ""
+    },
+    {
+     "uid": "kurs@planner-test",
+     "start": "2026-11-12T18:00:00+01:00",
+     "end": "2026-11-12T20:00:00+01:00",
+     "all_day": false,
+     "title": "Kurs",
+     "location": "",
+     "description": ""
+    },
+    {
+     "uid": "kurs@planner-test",
+     "start": "2026-11-14T10:00:00+01:00",
+     "end": "2026-11-14T13:00:00+01:00",
+     "all_day": false,
+     "title": "Kurs",
+     "location": "",
+     "description": ""
+    },
+    {
+     "uid": "kurs@planner-test",
+     "start": "2026-11-16T18:00:00+01:00",
+     "end": "2026-11-16T18:30:00+01:00",
+     "all_day": false,
+     "title": "Kurs",
+     "location": "",
+     "description": ""
+    }
+   ]
+  },
+  {
+   "from": "2027-03-01T00:00:00+01:00",
+   "to": "2027-04-01T00:00:00+02:00",
+   "occurrences": []
+  },
+  {
+   "from": "2027-10-15T00:00:00+02:00",
+   "to": "2027-12-16T00:00:00+01:00",
+   "occurrences": []
+  },
+  {
+   "from": "2026-08-15T12:00:00+02:00",
+   "to": "2027-12-15T12:00:00+01:00",
+   "occurrences": [
+    {
+     "uid": "kurs@planner-test",
+     "start": "2026-11-10T18:00:00+01:00",
+     "end": "2026-11-10T19:00:00+01:00",
+     "all_day": false,
+     "title": "Kurs",
+     "location": "",
+     "description": ""
+    },
+    {
+     "uid": "kurs@planner-test",
+     "start": "2026-11-12T18:00:00+01:00",
+     "end": "2026-11-12T20:00:00+01:00",
+     "all_day": false,
+     "title": "Kurs",
+     "location": "",
+     "description": ""
+    },
+    {
+     "uid": "kurs@planner-test",
+     "start": "2026-11-14T10:00:00+01:00",
+     "end": "2026-11-14T13:00:00+01:00",
+     "all_day": false,
+     "title": "Kurs",
+     "location": "",
+     "description": ""
+    },
+    {
+     "uid": "kurs@planner-test",
+     "start": "2026-11-16T18:00:00+01:00",
+     "end": "2026-11-16T18:30:00+01:00",
+     "all_day": false,
+     "title": "Kurs",
+     "location": "",
+     "description": ""
+    }
+   ]
+  }
+ ]
+}

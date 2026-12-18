@@ -1,0 +1,97 @@
+{
+ "series": [
+  {
+   "uid": "klein@planner-test",
+   "first_start": "2026-11-05T08:00:00",
+   "last_end": "2026-11-06T09:00:00"
+  },
+  {
+   "uid": "nachbar@planner-test",
+   "first_start": "2026-11-07T08:00:00",
+   "last_end": "2026-11-07T08:00:00"
+  }
+ ],
+ "ranges": [
+  {
+   "from": "2026-10-01T00:00:00+02:00",
+   "to": "2026-11-01T00:00:00+01:00",
+   "occurrences": []
+  },
+  {
+   "from": "2026-11-01T00:00:00+01:00",
+   "to": "2026-12-01T00:00:00+01:00",
+   "occurrences": [
+    {
+     "uid": "klein@planner-test",
+     "start": "2026-11-05T09:00:00+01:00",
+     "end": "2026-11-05T10:00:00+01:00",
+     "all_day": false,
+     "title": "Kleingeschrieben",
+     "location": "",
+     "description": ""
+    },
+    {
+     "uid": "klein@planner-test",
+     "start": "2026-11-06T09:00:00+01:00",
+     "end": "2026-11-06T10:00:00+01:00",
+     "all_day": false,
+     "title": "Kleingeschrieben",
+     "location": "",
+     "description": ""
+    },
+    {
+     "uid": "nachbar@planner-test",
+     "start": "2026-11-07T09:00:00+01:00",
+     "end": "2026-11-07T09:00:00+01:00",
+     "all_day": false,
+     "title": "Nachbar",
+     "location": "",
+     "description": ""
+    }
+   ]
+  },
+  {
+   "from": "2027-03-01T00:00:00+01:00",
+   "to": "2027-04-01T00:00:00+02:00",
+   "occurrences": []
+  },
+  {
+   "from": "2027-10-15T00:00:00+02:00",
+   "to": "2027-12-16T00:00:00+01:00",
+   "occurrences": []
+  },
+  {
+   "from": "2026-08-15T12:00:00+02:00",
+   "to": "2027-12-15T12:00:00+01:00",
+   "occurrences": [
+    {
+     "uid": "klein@planner-test",
+     "start": "2026-11-05T09:00:00+01:00",
+     "end": "2026-11-05T10:00:00+01:00",
+     "all_day": false,
+     "title": "Kleingeschrieben",
+     "location": "",
+     "description": ""
+    },
+    {
+     "uid": "klein@planner-test",
+     "start": "2026-11-06T09:00:00+01:00",
+     "end": "2026-11-06T10:00:00+01:00",
+     "all_day": false,
+     "title": "Kleingeschrieben",
+     "location": "",
+     "description": ""
+    },
+    {
+     "uid": "nachbar@planner-test",
+     "start": "2026-11-07T09:00:00+01:00",
+     "end": "2026-11-07T09:00:00+01:00",
+     "all_day": false,
+     "title": "Nachbar",
+     "location": "",
+     "description": ""
+    }
+   ]
+  }
+ ]
+}

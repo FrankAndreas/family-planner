@@ -1,0 +1,56 @@
+{
+ "series": [
+  {
+   "uid": "ferien@planner-test",
+   "first_start": "2026-10-23T22:00:00",
+   "last_end": "2026-10-25T23:00:00"
+  }
+ ],
+ "ranges": [
+  {
+   "from": "2026-10-01T00:00:00+02:00",
+   "to": "2026-11-01T00:00:00+01:00",
+   "occurrences": [
+    {
+     "uid": "ferien@planner-test",
+     "start": "2026-10-24",
+     "end": "2026-10-26",
+     "all_day": true,
+     "title": "Ferien",
+     "location": "",
+     "description": ""
+    }
+   ]
+  },
+  {
+   "from": "2026-11-01T00:00:00+01:00",
+   "to": "2026-12-01T00:00:00+01:00",
+   "occurrences": []
+  },
+  {
+   "from": "2027-03-01T00:00:00+01:00",
+   "to": "2027-04-01T00:00:00+02:00",
+   "occurrences": []
+  },
+  {
+   "from": "2027-10-15T00:00:00+02:00",
+   "to": "2027-12-16T00:00:00+01:00",
+   "occurrences": []
+  },
+  {
+   "from": "2026-08-15T12:00:00+02:00",
+   "to": "2027-12-15T12:00:00+01:00",
+   "occurrences": [
+    {
+     "uid": "ferien@planner-test",
+     "start": "2026-10-24",
+     "end": "2026-10-26",
+     "all_day": true,
+     "title": "Ferien",
+     "location": "",
+     "description": ""
+    }
+   ]
+  }
+ ]
+}

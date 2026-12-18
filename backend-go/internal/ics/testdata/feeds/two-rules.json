@@ -1,0 +1,110 @@
+{
+ "series": [
+  {
+   "uid": "wiederholt@planner-test",
+   "first_start": "2026-11-02T08:00:00",
+   "last_end": "2026-11-13T09:00:00"
+  }
+ ],
+ "ranges": [
+  {
+   "from": "2026-10-01T00:00:00+02:00",
+   "to": "2026-11-01T00:00:00+01:00",
+   "occurrences": []
+  },
+  {
+   "from": "2026-11-01T00:00:00+01:00",
+   "to": "2026-12-01T00:00:00+01:00",
+   "occurrences": [
+    {
+     "uid": "wiederholt@planner-test",
+     "start": "2026-11-02T09:00:00+01:00",
+     "end": "2026-11-02T10:00:00+01:00",
+     "all_day": false,
+     "title": "Zwei Regeln",
+     "location": "",
+     "description": ""
+    },
+    {
+     "uid": "wiederholt@planner-test",
+     "start": "2026-11-06T09:00:00+01:00",
+     "end": "2026-11-06T10:00:00+01:00",
+     "all_day": false,
+     "title": "Zwei Regeln",
+     "location": "",
+     "description": ""
+    },
+    {
+     "uid": "wiederholt@planner-test",
+     "start": "2026-11-09T09:00:00+01:00",
+     "end": "2026-11-09T10:00:00+01:00",
+     "all_day": false,
+     "title": "Zwei Regeln",
+     "location": "",
+     "description": ""
+    },
+    {
+     "uid": "wiederholt@planner-test",
+     "start": "2026-11-13T09:00:00+01:00",
+     "end": "2026-11-13T10:00:00+01:00",
+     "all_day": false,
+     "title": "Zwei Regeln",
+     "location": "",
+     "description": ""
+    }
+   ]
+  },
+  {
+   "from": "2027-03-01T00:00:00+01:00",
+   "to": "2027-04-01T00:00:00+02:00",
+   "occurrences": []
+  },
+  {
+   "from": "2027-10-15T00:00:00+02:00",
+   "to": "2027-12-16T00:00:00+01:00",
+   "occurrences": []
+  },
+  {
+   "from": "2026-08-15T12:00:00+02:00",
+   "to": "2027-12-15T12:00:00+01:00",
+   "occurrences": [
+    {
+     "uid": "wiederholt@planner-test",
+     "start": "2026-11-02T09:00:00+01:00",
+     "end": "2026-11-02T10:00:00+01:00",
+     "all_day": false,
+     "title": "Zwei Regeln",
+     "location": "",
+     "description": ""
+    },
+    {
+     "uid": "wiederholt@planner-test",
+     "start": "2026-11-06T09:00:00+01:00",
+     "end": "2026-11-06T10:00:00+01:00",
+     "all_day": false,
+     "title": "Zwei Regeln",
+     "location": "",
+     "description": ""
+    },
+    {
+     "uid": "wiederholt@planner-test",
+     "start": "2026-11-09T09:00:00+01:00",
+     "end": "2026-11-09T10:00:00+01:00",
+     "all_day": false,
+     "title": "Zwei Regeln",
+     "location": "",
+     "description": ""
+    },
+    {
+     "uid": "wiederholt@planner-test",
+     "start": "2026-11-13T09:00:00+01:00",
+     "end": "2026-11-13T10:00:00+01:00",
+     "all_day": false,
+     "title": "Zwei Regeln",
+     "location": "",
+     "description": ""
+    }
+   ]
+  }
+ ]
+}
