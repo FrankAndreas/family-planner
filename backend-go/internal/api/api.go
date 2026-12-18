@@ -71,6 +71,7 @@ func newServer(deps Deps) (*server, *http.ServeMux) {
 	}, func(ctx context.Context, _ *struct{}) (*healthOutput, error) {
 		return &healthOutput{Body: map[string]string{"status": "ok"}}, nil
 	})
+	s.api.UseMiddleware(s.onlyKnownKeys)
 	s.registerLogins()
 	s.registerEvents()
 	s.registerSources()

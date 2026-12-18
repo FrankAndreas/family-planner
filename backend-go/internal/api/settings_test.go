@@ -405,7 +405,7 @@ func TestSourcePatchLimits(t *testing.T) {
 	}
 }
 
-func TestSyncTimesCarryUTC(t *testing.T) {
+func TestSyncTimesCarryUtc(t *testing.T) {
 	w := apitest.New(t)
 	addGoogle(w, googleURL, "Mama")
 	var body []sourceOut
@@ -572,5 +572,53 @@ func TestPostWithAnUnknownKindOrMissingFieldsIs422WithAList(t *testing.T) {
 		if _, isList := r.Detail().([]any); r.Status != 422 || !isList {
 			t.Errorf("%v: %d %s", body, r.Status, r.Body)
 		}
+	}
+}
+
+// A key that matches a field only in another letter case is an unknown key, which Pydantic ignores: it is never taken
+// as the field (Go's JSON would).
+func TestKeysInOtherLettersAreIgnored(t *testing.T) {
+	w := apitest.New(t)
+	login := apitest.Login(admin)
+	// POST: both kinds miss their fields
+	for _, body := range []map[string]any{
+		{"Kind": "google_ical", "Name": "x", "URL": googleURL},
+		{"kind": "google_ical", "Name": "x", "url": googleURL},
+		{"kind": "google_ical", "name": "x", "Url": googleURL},
+		{"kind": "icloud_caldav", "name": "x", "Apple_Id": appleID, "password": password},
+		{"kind": "icloud_caldav", "name": "x", "apple_id": appleID, "PASSWORD": password},
+	} {
+		w.Web.Set(googleURL, apitest.Fussball)
+		r := w.Do("POST", "/api/sources", body, login)
+		if _, isList := r.Detail().([]any); r.Status != 422 || !isList {
+			t.Errorf("%v: %d %s", body, r.Status, r.Body)
+		}
+	}
+	if n := w.Count("sources"); n != 0 {
+		t.Fatalf("%d sources", n)
+	}
+	created := source(t, addGoogle(w, googleURL, "Mama"))
+	id, calendar := created.ID, created.Calendars[0].ID
+	// PATCH source: nothing changes, and nothing is synced
+	before := len(w.Web.Requests())
+	r := w.Do("PATCH", fmt.Sprintf("/api/sources/%d", id), map[string]any{"Name": "x", "URL": "https://example.com/gone.ics"}, login)
+	if r.Status != 200 || r.JSON()["name"] != "Mama" || len(w.Web.Requests()) != before {
+		t.Fatalf("PATCH source: %d %s (%d requests)", r.Status, r.Body, len(w.Web.Requests())-before)
+	}
+	// PATCH calendar
+	r = w.Do("PATCH", fmt.Sprintf("/api/calendars/%d", calendar), map[string]any{"PERSON_ID": 9999, "Color": "red", "Visible": false, "ENABLED": false}, login)
+	want := map[string]any{"id": float64(calendar), "name": "Mama", "enabled": true, "visible": true, "person_id": nil, "color": nil}
+	if r.Status != 200 || !reflect.DeepEqual(r.JSON(), want) {
+		t.Fatalf("PATCH calendar: %d %s", r.Status, r.Body)
+	}
+	// PATCH settings
+	r = w.Do("PATCH", "/api/settings", map[string]any{"Family_Color": "red", "WALL_THEME": "daely"}, login)
+	if r.Status != 200 || r.JSON()["family_color"] != "#7c3aed" || r.JSON()["wall_theme"] != "aurora" {
+		t.Fatalf("PATCH settings: %d %s", r.Status, r.Body)
+	}
+	// The exact key still works, beside a wrong one
+	r = w.Do("PATCH", "/api/settings", map[string]any{"Family_Color": "red", "family_color": "#010203"}, login)
+	if r.Status != 200 || r.JSON()["family_color"] != "#010203" {
+		t.Fatalf("PATCH settings: %d %s", r.Status, r.Body)
 	}
 }
