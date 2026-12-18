@@ -240,6 +240,19 @@ Each task goes to the `go-porter` helper. One `migration-reviewer` run on the wh
 - No way back on the same database: Go moves it to `0003` and drops the stored events; they come back at the first
   sync. Until that sync ends (seconds), the wall shows no events.
 - Zone names that aren't standard (Windows names, feed-defined zones) count as the planner's zone.
+- Numbered and plain weekdays in one BYDAY (`FREQ=MONTHLY;BYDAY=-5MO,TU`): Go gives the days of either kind, as RFC 5545
+  says. dateutil (Python) only keeps days that are both, so it gives none of the plain ones. This is the fix taken from
+  the fork (issue #48). Feed `monthly-mixed-byday`; no calendar app writes this.
+- An occurrence at a local time that doesn't exist (02:30 on the night to summer time): the moment is the same as
+  Python's, 01:30 UTC, but Go says `03:30:00+02:00` where Python says `02:30:00+01:00`. The end is one hour later in
+  Go than in Python that day, because Go adds the length to the 03:30 it has, Python to the 02:30 it had. Feed
+  `timed-in-summer-gap`.
+- The step budget (100,000 periods) skips a rule for every minute that starts more than 69 days before the window
+  (HOURLY: 11 years), where Python shows it. Rules with BYHOUR, BYMINUTE or a day filter jump over the days that don't
+  match and don't hit it. Feed `minutely-every-minute`. The 300 random rules, rare parts included, have no difference,
+  so `accepted.json` is empty.
+- `X-WR-TIMEZONE` with a name that isn't a standard zone counts as the planner's zone; Python raises and the sync of
+  that feed fails.
 - To be filled in by the porters and the proof, as in brightville's design: strict JSON types where Pydantic coerces,
   the wording of 422 details, and the hub colour `""` stored as NULL (hub client v0.2.0).
 
