@@ -1,0 +1,231 @@
+# The planner's backend in Go: design
+
+Date: 2026-12-18 · Size: **medium** (go-migration skill)
+
+## Why
+
+The NAS has 1.75 GB RAM and swaps hard, and the planner's Python backend is one of the processes using memory. The
+earlier moves cut memory at rest from 58–100 MB to 9–22 MiB (inventory, hub, brightville). The planner is the fifth app
+to move.
+
+**Size.** There are 1.9k lines of Python and 1.8k lines of tests (148 tests). The app has no pictures, PDFs or mails,
+but it does have a scheduler (sync every 300 s, nightly backup), outgoing HTTP (Google iCal, iCloud CalDAV) and the
+calendar logic. That makes it medium: `migration-reviewer` runs after the logins, calendar and sync tasks, and once on
+the whole branch.
+
+## Goals
+
+- A Go backend in `backend-go/` with the same API: every route, the same JSON values, and the same refusals with the
+  same status and `detail` code. It uses the same database file and the same frontend. It reads the same environment
+  variables (`DATABASE_URL`, `DATA_DIR`, `ENC_KEY_FILE`, `HUB_URL`, `HUB_PUBLIC_URL`, `HUB_APP_KEY`, `ALLOWED_HOSTS`,
+  `DEFAULT_LANGUAGE`, `TZ`, `SYNC_DISABLED`) and uses the same data folder.
+- Repeating events expand exactly as in Python for every invented test feed, proven value by value (see "Proof of the
+  calendar").
+- Calendar logins that Python encrypted open in Go, so nobody enters a password or iCal address again.
+
+## Non-goals and anti-goals
+
+- **No way back to Python on the same database** (Andreas, 2026-12-18). If Go has problems, we fix Go. If we ever
+  decide Python is the way to go, we restore the backup from before the switch and lose the changes since then. So
+  Go does not have to write byte-identical text for Python. It keeps Python's formats anyway where that costs nothing
+  (times as `YYYY-MM-DD HH:MM:SS.ffffff`, booleans 0/1).
+- **Stored events are dropped** (Andreas: nothing meaningful in them yet). Go never reads the iCalendar text Python
+  stored. It fetches everything again at the first sync.
+- No custom time zones (Andreas: all times are local, Zurich). See "Time zones".
+- No new features and no API cleanups. The backend is frozen from this design until the NAS switch.
+- No change to the frontend or its image.
+- Python is not deleted in this PR. That happens after the NAS has run Go and Andreas says so.
+- Failures even if it compiles: an event shown on a different day or at a different time than Python shows it; a
+  calendar login or secret address in a log, an error or an answer; a refusal Python gives that Go lets through;
+  touching real data.
+
+## Constraints
+
+- Tests use invented data only. Never the NAS database, `backend/data`, real keys or `.env` files.
+- Go runs in Docker only (`scripts/go-dev.sh`, copied from family-hub with `GO_DIR=backend-go`). The Python script
+  that makes the reference results also runs in Docker (a `python` image with `backend/requirements.txt`), not in the
+  laptop's venv. Check `df -h /home` before image builds and stop under 3 GB.
+- No other repo starts the planner's Python: family-hub's browser tests use their own `e2e/fake-planner.mjs`. Only
+  this repo's browser tests start it (`e2e/playwright.config.ts`, uvicorn on port 8100) and serve feeds with
+  `e2e/serve_ics.py`. Both move in this branch.
+- One SQLite connection: no download, CalDAV request or hub call inside a transaction (the Python code already
+  downloads first and then replaces a calendar's events in one transaction).
+
+## Approaches
+
+1. **`github.com/emersion/go-ical` to read feeds, `github.com/teambition/rrule-go` to expand repeats, and about 150
+   lines of our own for the rest (picked).** go-ical is the parser behind go-webdav and is actively kept up. rrule-go
+   is a port of python-dateutil's rrule, which `recurring-ical-events` uses, so repeat rules should come out the same
+   in edge cases. Our own code replaces `recurring-ical-events` and `x-wr-timezone`. The comparison tests it directly.
+2. *`github.com/apognu/gocal`*, one library that reads and expands. Rejected: it has its own simplified repeat engine,
+   weaker support for moved occurrences and little upkeep. Every difference from Python would mean patching it.
+3. *`github.com/arran4/golang-ical` with rrule-go.* The same as 1 with another parser, and nothing gained.
+
+The rest is the proven stack from the earlier moves: Huma on net/http, sqlc, mattn/go-sqlite3 and slog, with
+family-inventory's `backend/` as the blueprint, and the hub client from `github.com/frankandreas/family-hub/go@v0.2.0`.
+
+## Libraries, one by one
+
+| Python | Go |
+|---|---|
+| fastapi, uvicorn, pydantic | Huma on net/http |
+| sqlalchemy, alembic | sqlc, mattn/go-sqlite3, our own migration step (below) |
+| icalendar | go-ical (reading), our own writer for the stored series text (go-ical's encoder if it does) |
+| recurring-ical-events | rrule-go plus our own code: EXDATE, RDATE, RECURRENCE-ID (also `RANGE=THISANDFUTURE` if Python handles it; the proof decides), end from DTEND/DURATION/default, overlap with a range, `STATUS:CANCELLED` |
+| x-wr-timezone | our own, about 20 lines: with `X-WR-TIMEZONE` set, a UTC time becomes the same moment in that zone before expanding. So a weekly 08:00Z event stays at 09:00 local after the switch to summer time, as Python has it |
+| tzdata, zoneinfo | `time/tzdata` embedded |
+| cryptography (AES-256-GCM) | `crypto/aes` + `crypto/cipher` (standard library) |
+| httpx | net/http: 20 s timeout, follows redirects, `User-Agent: family-planner` |
+| xml.etree (CalDAV) | encoding/xml. The same PROPFIND/REPORT bodies as Python, ported by hand, so the fake-iCloud tests carry over. No go-webdav |
+| family-hub-client | `family-hub/go/hub` v0.2.0, and its fake hub for the tests |
+
+**Missing or too weak:** no Go library matches `recurring-ical-events` or `x-wr-timezone`, so that part is our own
+code (approach 1). Custom time zones would have been the hardest part, and they are left out (below). Nothing else is
+missing. The plan pins the newest releases of go-ical and rrule-go and checks that both are still kept up.
+
+## Time zones
+
+The planner's zone is `TZ` (default Europe/Zurich), as now.
+
+- A time with a standard zone name (`TZID=Europe/Zurich`, `TZID=America/New_York`) is read in that zone and shown in
+  the planner's zone, as in Python.
+- A UTC time (`…Z`) is shown in the planner's zone, after the `X-WR-TIMEZONE` rule above.
+- A time without a zone (floating) counts as the planner's zone, as in Python.
+- **Any other zone name** (Windows names like `W. Europe Standard Time`, or a zone a feed defines itself in a
+  VTIMEZONE) **counts as the planner's zone.** Python converted these through icalendar's Windows-name table or the
+  VTIMEZONE definition. This is a deliberate difference (Andreas: all times are local Zurich time). The existing
+  Windows-name test still passes, because it expects Zurich.
+
+## Proof of the calendar
+
+The same invented feeds go through Python and Go, and the results are compared value by value.
+
+- **Feeds:** `backend-go/internal/ics/testdata/feeds/*.ics`, written by hand. Each covers one case:
+  - RRULE with EXDATE, a moved occurrence (RECURRENCE-ID) and a cancelled one;
+  - all-day events, single and repeating, including over a summer-time switch;
+  - events across the switch to and from summer time (March and October), timed and repeating;
+  - X-WR-TIMEZONE with UTC times and a weekly rule across the switch;
+  - events over midnight and over several days;
+  - DURATION instead of DTEND, and neither;
+  - COUNT, UNTIL, without an end; RDATE, also before the rule's first date;
+  - floating times, UTC times, a Windows zone name (this one is expected to differ from Python and is checked against
+    Zurich);
+  - broken feeds: an HTML sign-in page, an empty answer, a byte-order mark, one event with a bad date or rule among
+    good ones, a missing DTSTART.
+
+  Every case from `tests/test_ics.py` becomes a feed here too.
+- **Random rules:** a seeded generator writes about 300 repeat rules (FREQ, INTERVAL, BYDAY with numbers, BYMONTHDAY
+  including negative, BYSETPOS, BYWEEKNO, WKST, COUNT/UNTIL, EXDATE) into feeds. This is where rrule-go and dateutil
+  could quietly differ.
+- **When Go and Python differ** (Andreas, 2026-12-18):
+  - Rules calendar apps create must match exactly: DAILY, WEEKLY, MONTHLY and YEARLY with INTERVAL, BYDAY (also with
+    a number, like `2TU` or `-1FR`), BYMONTHDAY, BYMONTH, BYSETPOS, COUNT, UNTIL, WKST and EXDATE/RDATE. A difference
+    there is fixed in Go. If rrule-go is wrong, we fix it in a copy of rrule-go kept in the repo, only for that case.
+  - Rare parts (BYWEEKNO, BYYEARDAY, BYHOUR/BYMINUTE/BYSECOND, HOURLY and finer): a difference is listed under
+    "Deliberate differences" with the rule and both results, and Andreas approves each one in the PR. The generator
+    keeps these rules, so the proof names every gap instead of hiding it.
+- **Reference results:** `scripts/ics-reference.py` runs Python's `ics.parse` and `ics.expand` on every feed, at a fixed
+  "now" and for fixed ranges (one month, the 62-day maximum, ranges around each summer-time switch). It writes JSON
+  next to the feeds: per series `uid`, `first_start`, `last_end`; per occurrence `uid`, `start`, `end`, `all_day`,
+  `title`, `location`, `description`, in Python's text forms. The results are committed. The script runs in Docker
+  while Python is still in the repo.
+- **Go test:** `TestFeedsMatchPython` runs the same feeds through Go and compares each value with the JSON, listing
+  every difference. The feeds expected to differ (zone names) carry their expected Go results in their own JSON,
+  marked so.
+- **On the API** (my call): `scripts/ics-reference.py` also loads chosen feeds into two calendars of a throwaway
+  in-memory database and writes what Python's `occurrences.between` returns, including an event in both calendars.
+  A Go test compares `/api/events` with it: the merged entries (key `uid|start`, `calendar_ids`) and their order
+  (all-day first, then start, then title). No Python server or fake sources are needed for this.
+- **Lenient reading** (my call): go-ical is stricter than icalendar. A small pass in front of it unfolds lines, reads
+  property names in any letter case and skips a line it can't read, so one bad line costs at most its event, as in
+  Python. The broken-feed cases prove it.
+
+## Encryption
+
+`cryptography` is used only to encrypt the stored calendar logins (the Google secret address, and the iCloud Apple ID
+and app password as JSON): AES-256-GCM. A token is `v1:` + base64(12-byte nonce, ciphertext, 16-byte tag), with no
+associated data. The key is 32 bytes, base64 in `ENC_KEY_FILE`. Nothing is signed. The hub login is the hub's
+business.
+
+Go does the same with the standard library. It opens tokens Python made, and Python can open Go's. A test proves both
+directions with an invented key and tokens made once by Python, committed as fixtures. Go refuses to start without a
+usable key, with the same hint as Python (missing, not base64, not 32 bytes). A token that doesn't open becomes
+`source_key`.
+
+## How (decided)
+
+- **Stack and layout:** as in family-inventory. The image is `ghcr.io/frankandreas/family-planner/backend-go`, with a
+  new CI job beside the Python one.
+- **Database:** the same schema. Go reads Alembic's `alembic_version`:
+  - `0002` (Python's newest): it makes a backup (`planner-before-migration-*.db`), then in one transaction deletes all
+    stored events (`series`), clears `sources.content_hash` and `calendars.ctag` so the first sync fetches everything,
+    and sets the version to `0003`. Sources, logins, calendars and their settings, people and settings stay.
+  - `0003`: opens as is.
+  - Anything else: refuses to start.
+  - A new database gets the schema as Python creates it at `0002` (checked with `dump-schema.sh`), then the same step.
+
+  WAL and foreign keys on, as now. After the switch, Python refuses this database because it doesn't know `0003`. That
+  is intended: the way back is the backup.
+- **Stored series:** Go writes its own VCALENDAR text per UID (the event with its overrides and the time zones it uses),
+  as Python does, and expands it when a screen asks. `first_start`/`last_end` are naive UTC as now.
+- **Logins:** the hub client, the `hub_session` cookie or `Authorization: Bearer`, the CSRF header
+  (`X-Requested-With: planner` on changes with the cookie), `X-Hub-Renew`, the people refresh (once a minute, 10 s
+  back-off, one at a time, waiting for a running one when someone is new) and the forced refresh when a person's look
+  differs. Also `home_only`: `Cf-Connecting-Ip` gets 403 `outside`, an unknown host 400 `bad_host`, `/health` always
+  answers. Their refusal tests are ported.
+- **Sync:** per source one sync at a time. A manual sync during the scheduler's sync waits and takes its result. The
+  scheduler runs every 300 s (off with `SYNC_DISABLED=1`), makes the nightly backup after 03:00 local (keeps 14), and
+  stop lets a running sync finish for up to 30 s. Errors become the codes `source_unreachable`, `source_auth`,
+  `source_not_found`, `source_invalid` and `source_key`, logged with the source id and error type only, never a URL,
+  password or message.
+- **Backups:** `backup <path|->` and `restore <path|->` commands in the binary (brightville `4905f74`: VACUUM INTO +
+  quick_check; restore refuses a file that isn't the planner's database or has a newer version), since the Go image has
+  no Python for `nas-update.sh`.
+- **Memory:** `GOMEMLIMIT=64MiB`. The biggest work is a sync of a large feed (invented, about 5 MB and 3,000 events,
+  a third repeating) and a 62-day `/api/events`. Pass marks (my call, from the earlier moves): at most 25 MiB at rest,
+  at most 35 MiB 30 s after the large sync, and never above the limit during it. Brightville's `memtrim` is added only
+  if the 30 s mark fails.
+- **Tests:** each Python test file is ported 1:1 (`test_foo_bar` → `TestFooBar`, same assertions), with fake sources
+  in place of `tests/fake_sources.py`.
+- **Browser tests:** `e2e/playwright.config.ts` starts the Go backend instead of uvicorn, and `serve_ics.py` becomes a
+  small Node script.
+- **The switch:**
+  - The compose healthcheck becomes a line that works for both images.
+  - `GOMEMLIMIT=64MiB`.
+  - `nas-update.sh` is adapted from brightville's (`7d6810a`) with its test, because today's version runs Python in
+    the container for the backup.
+  - README_DOCKER gets a "Trying the Go backend" checklist. `scripts/deploy-nas.sh` exists, so the switch is one step
+    on the NAS.
+
+## Tasks
+
+1. Skeleton: module, config and the window (3 months back, 13 ahead), database open and the `0003` step, health,
+   `home_only`, encryption and the key check at start, `backup`/`restore` commands, Dockerfile, CI job.
+2. Logins: hub client, auth, `/api/me`, `/api/hub`, people refresh. → `migration-reviewer`.
+3. Calendar: `ics` parse and expand, the feeds, the random rules, `scripts/ics-reference.py` and its results,
+   `TestFeedsMatchPython`. → `migration-reviewer`.
+4. Sync: HTTP client, Google, CalDAV, importer, per-source locks, scheduler with the nightly backup. →
+   `migration-reviewer`.
+5. Screen and settings API: `/api/events`, `/api/calendars`, `/api/config`, sources, calendars, people, settings.
+6. Proof against Python (`migration-verifier`): test parity, contract check with data swap (a Python-made invented
+   database opened by Go), API types, memory including a large-feed sync and memory again 30 s after it.
+7. The switch files above, and the browser tests on Go.
+
+Each task goes to the `go-porter` helper. One `migration-reviewer` run on the whole branch comes before the PR.
+
+## Deliberate differences
+
+- No way back on the same database: Go moves it to `0003` and drops the stored events; they come back at the first
+  sync. Until that sync ends (seconds), the wall shows no events.
+- Zone names that aren't standard (Windows names, feed-defined zones) count as the planner's zone.
+- To be filled in by the porters and the proof, as in brightville's design: strict JSON types where Pydantic coerces,
+  the wording of 422 details, and the hub colour `""` stored as NULL (hub client v0.2.0).
+
+## Left to the builder
+
+The package layout inside `backend-go/`, how the sqlc queries are split, naming, the exact feeds and ranges beyond
+those listed. The plan fixes the task briefs.
+
+## Andreas's alone
+
+Approving this design and the plan, merging, making the `backend-go` package public, and everything on the NAS.
