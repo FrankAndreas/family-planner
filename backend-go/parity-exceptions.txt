@@ -1,0 +1,6 @@
+# Python tests (tests/<file>.py::<test>) whose Go test has another name, or that have none, and why.
+# Format: "<id> = <GoTestName>" (it must exist), "<id>  <reason>", or "skip <GoTestName>  <reason>" for a Go test that skips.
+# scripts/test-parity.sh checks every line.
+skip TestThemesMatchThePackage  The same skip as Python's test_themes_match_the_package: without frontend/node_modules (CI's Go job) there is no package to compare with
+skip TestWriteGoTokens  Not a test: it makes crypto/testdata/go-tokens.jsonl when WRITE_GO_TOKENS=1 is set (then testdata/python-tokens.py opens them in Docker)
+tests/test_migrations.py::test_migration_matches_models = TestSchemaMatchesTheQueryModels
