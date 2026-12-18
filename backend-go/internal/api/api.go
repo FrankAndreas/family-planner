@@ -72,7 +72,24 @@ func newServer(deps Deps) (*server, *http.ServeMux) {
 		return &healthOutput{Body: map[string]string{"status": "ok"}}, nil
 	})
 	s.registerLogins()
+	s.registerEvents()
+	s.registerSources()
+	s.registerCalendarPatch()
+	s.registerPeople()
+	s.registerSettings()
+	allowUnknownProperties(s.api.OpenAPI().Components.Schemas)
 	return s, mux
+}
+
+// allowUnknownProperties makes the request bodies take properties they don't know and ignore them, as Pydantic does
+// (Huma refuses them with "additionalProperties": false). Dropping the keyword, not setting it to true, keeps it out of
+// the document's types. Called when every route is registered.
+func allowUnknownProperties(r huma.Registry) {
+	for _, schema := range r.Map() {
+		if allowed, ok := schema.AdditionalProperties.(bool); ok && !allowed {
+			schema.AdditionalProperties = nil
+		}
+	}
 }
 
 func newConfig() huma.Config {

@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -36,7 +37,7 @@ func TestDocumentIsThePlannersAPI(t *testing.T) {
 func TestOutsideHeader403OnEventsAndSettings(t *testing.T) {
 	w := apitest.New(t)
 	for _, path := range []string{"/api/events", "/api/sources", "/api/anything"} {
-		r := w.Get(path, tunnel)
+		r := w.Get(path, tunnel.With(apitest.Login(admin)))
 		if r.Status != http.StatusForbidden || r.Detail() != "outside" {
 			t.Errorf("%s: %d %s, want 403 outside", path, r.Status, r.Body)
 		}
@@ -56,8 +57,7 @@ func TestHealthAnswersOutside(t *testing.T) {
 	}
 }
 
-// DNS rebinding: a web page that points its own name at the NAS gets nothing (the wall needs no login). Python's test
-// asks /api/calendars and expects 200; until that route is ported, "not refused" is what is checked.
+// DNS rebinding: a web page that points its own name at the NAS gets nothing (the wall needs no login).
 func TestForeignHostRefusedWhenHostsAreSet(t *testing.T) {
 	w := apitest.New(t)
 	t.Setenv("ALLOWED_HOSTS", "kalender.local.example.ch, localhost")
@@ -69,8 +69,8 @@ func TestForeignHostRefusedWhenHostsAreSet(t *testing.T) {
 		t.Errorf("Content-Type %q", got)
 	}
 	for _, host := range []string{"kalender.local.example.ch", "Kalender.Local.Example.CH", "localhost:8090"} {
-		if r := w.Get("/api/calendars", apitest.Headers{"Host": host}); r.Status == http.StatusBadRequest {
-			t.Errorf("host %s was refused: %s", host, r.Body)
+		if r := w.Get("/api/calendars", apitest.Headers{"Host": host}); r.Status != http.StatusOK {
+			t.Errorf("host %s: %d %s", host, r.Status, r.Body)
 		}
 	}
 	if r := w.Get("/health", apitest.Headers{"Host": "evil.example.com"}); r.Status != http.StatusOK {
@@ -99,8 +99,8 @@ func TestHostIsComparedWithoutPortBracketsAndCase(t *testing.T) {
 func TestAnyHostWhenNotSet(t *testing.T) {
 	w := apitest.New(t)
 	t.Setenv("ALLOWED_HOSTS", "")
-	if r := w.Get("/api/calendars", apitest.Headers{"Host": "192.168.1.20:8090"}); r.Status == http.StatusBadRequest {
-		t.Errorf("a host was refused: %s", r.Body)
+	if r := w.Get("/api/calendars", apitest.Headers{"Host": "192.168.1.20:8090"}); r.Status != http.StatusOK {
+		t.Errorf("a host was refused: %d %s", r.Status, r.Body)
 	}
 }
 
@@ -111,5 +111,39 @@ func TestOutsideBeatsTheHostCheck(t *testing.T) {
 	r := w.Get("/api/events", tunnel.With(apitest.Headers{"Host": "evil.example.com"}))
 	if r.Status != http.StatusForbidden || r.Detail() != "outside" {
 		t.Errorf("%d %s", r.Status, r.Body)
+	}
+}
+
+// Every route of Python's /openapi.json is in the document (methods and paths, as FastAPI wrote them)
+func TestDocumentListsEveryRoutePythonHas(t *testing.T) {
+	doc, err := api.Document()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var parsed struct {
+		Paths map[string]map[string]json.RawMessage
+	}
+	if err := json.Unmarshal(doc, &parsed); err != nil {
+		t.Fatal(err)
+	}
+	for path, methods := range map[string][]string{
+		"/health":                       {"get"},
+		"/api/events":                   {"get"},
+		"/api/calendars":                {"get"},
+		"/api/calendars/{calendar_id}":  {"patch"},
+		"/api/config":                   {"get"},
+		"/api/hub":                      {"get"},
+		"/api/me":                       {"get"},
+		"/api/sources":                  {"get", "post"},
+		"/api/sources/{source_id}":      {"patch", "delete"},
+		"/api/sources/{source_id}/sync": {"post"},
+		"/api/people":                   {"get"},
+		"/api/settings":                 {"patch"},
+	} {
+		for _, method := range methods {
+			if _, ok := parsed.Paths[path][method]; !ok {
+				t.Errorf("the document lacks %s %s", method, path)
+			}
+		}
 	}
 }

@@ -10,6 +10,42 @@ import (
 	"database/sql"
 )
 
+const activePeopleByName = `-- name: ActivePeopleByName :many
+SELECT id, hub_id, name, role, color, language, is_active, theme FROM people WHERE is_active = 1 ORDER BY name
+`
+
+func (q *Queries) ActivePeopleByName(ctx context.Context) ([]Person, error) {
+	rows, err := q.db.QueryContext(ctx, activePeopleByName)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Person
+	for rows.Next() {
+		var i Person
+		if err := rows.Scan(
+			&i.ID,
+			&i.HubID,
+			&i.Name,
+			&i.Role,
+			&i.Color,
+			&i.Language,
+			&i.IsActive,
+			&i.Theme,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const activePersonByHubID = `-- name: ActivePersonByHubID :one
 SELECT id, hub_id, name, role, color, language, is_active, theme FROM people WHERE hub_id = ? AND is_active = 1 LIMIT 1
 `
@@ -64,6 +100,26 @@ func (q *Queries) AllPeople(ctx context.Context) ([]Person, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const getPerson = `-- name: GetPerson :one
+SELECT id, hub_id, name, role, color, language, is_active, theme FROM people WHERE id = ?
+`
+
+func (q *Queries) GetPerson(ctx context.Context, id int64) (Person, error) {
+	row := q.db.QueryRowContext(ctx, getPerson, id)
+	var i Person
+	err := row.Scan(
+		&i.ID,
+		&i.HubID,
+		&i.Name,
+		&i.Role,
+		&i.Color,
+		&i.Language,
+		&i.IsActive,
+		&i.Theme,
+	)
+	return i, err
 }
 
 const hidePerson = `-- name: HidePerson :exec

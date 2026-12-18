@@ -4,3 +4,6 @@ INSERT INTO settings (id, family_color) VALUES (1, '#7c3aed') ON CONFLICT (id) D
 
 -- name: GetSettings :one
 SELECT * FROM settings WHERE id = 1;
+
+-- name: UpdateSettings :exec
+UPDATE settings SET family_color = ?, wall_theme = ? WHERE id = 1;

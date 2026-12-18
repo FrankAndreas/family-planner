@@ -1,10 +1,9 @@
-// Package apitest is the shared setup of the API tests: a fresh database, data folder and encryption key per test, and
-// requests straight into the handler. Later tasks add the fakes (hub, calendars on the web).
+// Package apitest is the shared setup of the API tests: a fresh database, data folder and encryption key per test, a fake
+// family hub and a fake calendar web, and requests straight into the handler.
 package apitest
 
 import (
 	"bytes"
-	"context"
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
@@ -15,9 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-
-	"github.com/danielgtaylor/huma/v2"
-	"github.com/danielgtaylor/huma/v2/adapters/humago"
+	"time"
 
 	"github.com/frankandreas/family-hub/go/hub"
 	"github.com/frankandreas/family-hub/go/hub/fakehub"
@@ -33,16 +30,8 @@ import (
 // Admin is the parent every test starts with.
 const Admin = "Admin"
 
-// The test routes: only the test handler has them (see testRoutes), until the real routes behind the login exist.
-const (
-	// ChangeRoute answers {"changed": true} to POST, PATCH and DELETE, behind the login: for the tests of the change
-	// header (Python's PATCH /api/settings).
-	ChangeRoute = "/api/_test/change"
-	// ParentsRoute is a GET route for parents only (Python's GET /api/sources).
-	ParentsRoute = "/api/_test/parents"
-	// LoggedInRoute is a GET route for anyone logged in.
-	LoggedInRoute = "/api/_test/logged-in"
-)
+// Now is the clock of the tests (the sync's window of events): the events of the invented feeds are in autumn 2026.
+var Now = time.Date(2026, 12, 18, 10, 0, 0, 0, time.UTC)
 
 // Headers are request headers. "Host" sets the request's host (Go takes it from there, not from the header map).
 type Headers map[string]string
@@ -124,44 +113,16 @@ func New(t *testing.T) *World {
 	w.Hub = fakehub.New(client, a.People.Forget)
 	w.Hub.Add(Admin, "PARENT")
 	w.Web = fakeweb.New()
-	sources.Transport = w.Web
-	mux := http.NewServeMux()
-	mux.Handle("/api/_test/", testRoutes(a))
-	mux.Handle("/", api.New(api.Deps{DB: conn, Hub: client, Auth: a}))
-	w.Handler = mux
+	sources.Transport, sources.Now = w.Web, func() time.Time { return Now }
+	w.Handler = api.New(api.Deps{DB: conn, Hub: client, Auth: a})
 	t.Cleanup(func() {
-		sources.Transport = nil
+		sources.Transport, sources.Now = nil, time.Now
 		client.Forget(nil)
 		a.People.Forget()
 		a.Forget()
 		conn.Close()
 	})
 	return w
-}
-
-func testRoutes(a *auth.Auth) http.Handler {
-	mux := http.NewServeMux()
-	config := huma.DefaultConfig("test", "0")
-	config.CreateHooks = nil
-	h := humago.New(mux, config)
-	changed := func(ctx context.Context, _ *struct{}) (*struct{ Body map[string]bool }, error) {
-		return &struct{ Body map[string]bool }{map[string]bool{"changed": true}}, nil
-	}
-	for _, method := range []string{http.MethodPost, http.MethodPatch, http.MethodDelete} {
-		huma.Register(h, huma.Operation{
-			OperationID: "test-change-" + method, Method: method, Path: ChangeRoute,
-			Middlewares: huma.Middlewares{a.Middleware(h, false)},
-		}, changed)
-	}
-	huma.Register(h, huma.Operation{
-		OperationID: "test-parents", Method: http.MethodGet, Path: ParentsRoute,
-		Middlewares: huma.Middlewares{a.Middleware(h, true)},
-	}, changed)
-	huma.Register(h, huma.Operation{
-		OperationID: "test-logged-in", Method: http.MethodGet, Path: LoggedInRoute,
-		Middlewares: huma.Middlewares{a.Middleware(h, false)},
-	}, changed)
-	return mux
 }
 
 // Response is an answer of the handler.

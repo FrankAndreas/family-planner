@@ -13,3 +13,9 @@ UPDATE people SET name = ?, role = ?, color = ?, language = ?, theme = ?, is_act
 -- name: HidePerson :exec
 -- The hub no longer lists the person: their calendars count as "Familie" until a parent maps them again
 UPDATE people SET is_active = 0 WHERE id = ?;
+
+-- name: GetPerson :one
+SELECT * FROM people WHERE id = ?;
+
+-- name: ActivePeopleByName :many
+SELECT * FROM people WHERE is_active = 1 ORDER BY name;

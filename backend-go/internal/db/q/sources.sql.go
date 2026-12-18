@@ -12,6 +12,43 @@ import (
 	"github.com/frankandreas/family-planner/backend-go/internal/db"
 )
 
+const allSources = `-- name: AllSources :many
+SELECT id, kind, name, credential, base_url, content_hash, last_success_at, last_error, last_error_at FROM sources ORDER BY name, id
+`
+
+func (q *Queries) AllSources(ctx context.Context) ([]Source, error) {
+	rows, err := q.db.QueryContext(ctx, allSources)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Source
+	for rows.Next() {
+		var i Source
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Name,
+			&i.Credential,
+			&i.BaseUrl,
+			&i.ContentHash,
+			&i.LastSuccessAt,
+			&i.LastError,
+			&i.LastErrorAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const calendarsOfSource = `-- name: CalendarsOfSource :many
 SELECT id, source_id, remote_id, name, ctag, person_id, color, visible, enabled FROM calendars WHERE source_id = ? ORDER BY id
 `
@@ -65,6 +102,40 @@ DELETE FROM series WHERE calendar_id = ?
 func (q *Queries) DeleteSeriesOfCalendar(ctx context.Context, calendarID int64) error {
 	_, err := q.db.ExecContext(ctx, deleteSeriesOfCalendar, calendarID)
 	return err
+}
+
+const deleteSource = `-- name: DeleteSource :execrows
+DELETE FROM sources WHERE id = ?
+`
+
+// Its calendars and their series go with it (the foreign keys cascade)
+func (q *Queries) DeleteSource(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteSource, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const getCalendar = `-- name: GetCalendar :one
+SELECT id, source_id, remote_id, name, ctag, person_id, color, visible, enabled FROM calendars WHERE id = ?
+`
+
+func (q *Queries) GetCalendar(ctx context.Context, id int64) (Calendar, error) {
+	row := q.db.QueryRowContext(ctx, getCalendar, id)
+	var i Calendar
+	err := row.Scan(
+		&i.ID,
+		&i.SourceID,
+		&i.RemoteID,
+		&i.Name,
+		&i.Ctag,
+		&i.PersonID,
+		&i.Color,
+		&i.Visible,
+		&i.Enabled,
+	)
+	return i, err
 }
 
 const getSource = `-- name: GetSource :one
@@ -141,6 +212,43 @@ func (q *Queries) InsertSeries(ctx context.Context, arg InsertSeriesParams) erro
 	return err
 }
 
+const insertSource = `-- name: InsertSource :one
+INSERT INTO sources (kind, name, credential, base_url, last_success_at) VALUES (?, ?, ?, ?, ?) RETURNING id
+`
+
+type InsertSourceParams struct {
+	Kind          string         `db:"kind"`
+	Name          string         `db:"name"`
+	Credential    string         `db:"credential"`
+	BaseUrl       sql.NullString `db:"base_url"`
+	LastSuccessAt db.NullUTCTime `db:"last_success_at"`
+}
+
+func (q *Queries) InsertSource(ctx context.Context, arg InsertSourceParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, insertSource,
+		arg.Kind,
+		arg.Name,
+		arg.Credential,
+		arg.BaseUrl,
+		arg.LastSuccessAt,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
+const lastSuccessOfAnySource = `-- name: LastSuccessOfAnySource :one
+SELECT MAX(last_success_at) AS last_success_at FROM sources
+`
+
+// SQLite's text, past the column's type
+func (q *Queries) LastSuccessOfAnySource(ctx context.Context) (interface{}, error) {
+	row := q.db.QueryRowContext(ctx, lastSuccessOfAnySource)
+	var last_success_at interface{}
+	err := row.Scan(&last_success_at)
+	return last_success_at, err
+}
+
 const setCalendarCtag = `-- name: SetCalendarCtag :exec
 UPDATE calendars SET ctag = ? WHERE id = ?
 `
@@ -166,6 +274,35 @@ type SetCalendarNameParams struct {
 
 func (q *Queries) SetCalendarName(ctx context.Context, arg SetCalendarNameParams) error {
 	_, err := q.db.ExecContext(ctx, setCalendarName, arg.Name, arg.ID)
+	return err
+}
+
+const setCalendarNamesOfSource = `-- name: SetCalendarNamesOfSource :exec
+UPDATE calendars SET name = ? WHERE source_id = ?
+`
+
+type SetCalendarNamesOfSourceParams struct {
+	Name     string `db:"name"`
+	SourceID int64  `db:"source_id"`
+}
+
+func (q *Queries) SetCalendarNamesOfSource(ctx context.Context, arg SetCalendarNamesOfSourceParams) error {
+	_, err := q.db.ExecContext(ctx, setCalendarNamesOfSource, arg.Name, arg.SourceID)
+	return err
+}
+
+const setSourceAddress = `-- name: SetSourceAddress :exec
+UPDATE sources SET credential = ?, content_hash = NULL WHERE id = ?
+`
+
+type SetSourceAddressParams struct {
+	Credential string `db:"credential"`
+	ID         int64  `db:"id"`
+}
+
+// A Google source's new address: its feed is read anew
+func (q *Queries) SetSourceAddress(ctx context.Context, arg SetSourceAddressParams) error {
+	_, err := q.db.ExecContext(ctx, setSourceAddress, arg.Credential, arg.ID)
 	return err
 }
 
@@ -212,6 +349,36 @@ func (q *Queries) SetSourceError(ctx context.Context, arg SetSourceErrorParams) 
 	return err
 }
 
+const setSourceLogin = `-- name: SetSourceLogin :exec
+UPDATE sources SET credential = ?, base_url = ? WHERE id = ?
+`
+
+type SetSourceLoginParams struct {
+	Credential string         `db:"credential"`
+	BaseUrl    sql.NullString `db:"base_url"`
+	ID         int64          `db:"id"`
+}
+
+// An iCloud source's new login, and the calendar home it was tried against
+func (q *Queries) SetSourceLogin(ctx context.Context, arg SetSourceLoginParams) error {
+	_, err := q.db.ExecContext(ctx, setSourceLogin, arg.Credential, arg.BaseUrl, arg.ID)
+	return err
+}
+
+const setSourceName = `-- name: SetSourceName :exec
+UPDATE sources SET name = ? WHERE id = ?
+`
+
+type SetSourceNameParams struct {
+	Name string `db:"name"`
+	ID   int64  `db:"id"`
+}
+
+func (q *Queries) SetSourceName(ctx context.Context, arg SetSourceNameParams) error {
+	_, err := q.db.ExecContext(ctx, setSourceName, arg.Name, arg.ID)
+	return err
+}
+
 const setSourceSuccess = `-- name: SetSourceSuccess :exec
 UPDATE sources SET last_success_at = ?, last_error = NULL, last_error_at = NULL WHERE id = ?
 `
@@ -251,4 +418,27 @@ func (q *Queries) SourceIDs(ctx context.Context) ([]int64, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const updateCalendar = `-- name: UpdateCalendar :exec
+UPDATE calendars SET person_id = ?, color = ?, visible = ?, enabled = ? WHERE id = ?
+`
+
+type UpdateCalendarParams struct {
+	PersonID sql.NullInt64  `db:"person_id"`
+	Color    sql.NullString `db:"color"`
+	Visible  bool           `db:"visible"`
+	Enabled  bool           `db:"enabled"`
+	ID       int64          `db:"id"`
+}
+
+func (q *Queries) UpdateCalendar(ctx context.Context, arg UpdateCalendarParams) error {
+	_, err := q.db.ExecContext(ctx, updateCalendar,
+		arg.PersonID,
+		arg.Color,
+		arg.Visible,
+		arg.Enabled,
+		arg.ID,
+	)
+	return err
 }
