@@ -4,18 +4,42 @@ package apitest
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humago"
+
+	"github.com/frankandreas/family-hub/go/hub"
+	"github.com/frankandreas/family-hub/go/hub/fakehub"
+
 	"github.com/frankandreas/family-planner/backend-go/internal/api"
+	"github.com/frankandreas/family-planner/backend-go/internal/auth"
 	"github.com/frankandreas/family-planner/backend-go/internal/db"
+	"github.com/frankandreas/family-planner/backend-go/internal/people"
+)
+
+// Admin is the parent every test starts with.
+const Admin = "Admin"
+
+// The test routes: only the test handler has them (see testRoutes), until the real routes behind the login exist.
+const (
+	// ChangeRoute answers {"changed": true} to POST, PATCH and DELETE, behind the login: for the tests of the change
+	// header (Python's PATCH /api/settings).
+	ChangeRoute = "/api/_test/change"
+	// ParentsRoute is a GET route for parents only (Python's GET /api/sources).
+	ParentsRoute = "/api/_test/parents"
+	// LoggedInRoute is a GET route for anyone logged in.
+	LoggedInRoute = "/api/_test/logged-in"
 )
 
 // Headers are request headers. "Host" sets the request's host (Go takes it from there, not from the header map).
@@ -32,10 +56,32 @@ func (h Headers) With(more ...Headers) Headers {
 	return out
 }
 
-// World is one test's app: its database, data folder, key file and the handler.
+// Bearer logs in with a hub token as Authorization: Bearer.
+func Bearer(token string) Headers { return Headers{"Authorization": "Bearer " + token} }
+
+// Login is the headers of a hub login for that person (the fake hub's token).
+func Login(name string) Headers { return Bearer(fakehub.Token(name)) }
+
+// Cookie logs in with the person's hub_session cookie, as the browser does at home; csrf adds the header a change
+// needs with it.
+func Cookie(name string, csrf bool) Headers {
+	h := Headers{"Cookie": auth.CookieName + "=" + fakehub.Token(name)}
+	if csrf {
+		h[auth.CSRFHeader] = auth.CSRFValue
+	}
+	return h
+}
+
+// World is one test's app: its database, data folder, key file, a fake family hub with the parent Admin, and the handler.
 type World struct {
 	t  *testing.T
 	DB *sql.DB
+	// Client is the hub client of the app (its Transport is the fake hub's; a test may wrap it).
+	Client *hub.Client
+	// Hub is the fake family hub.
+	Hub    *fakehub.Hub
+	Auth   *auth.Auth
+	People *people.People
 	// DataDir is the folder of the app's files (DATA_DIR), empty at first.
 	DataDir string
 	// KeyFile is ENC_KEY_FILE: a key made for this test.
@@ -67,8 +113,48 @@ func New(t *testing.T) *World {
 	if err := db.Setup(conn, dir); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { conn.Close() })
-	return &World{t: t, DB: conn, DataDir: dir, KeyFile: keyFile, Handler: api.New(api.Deps{DB: conn})}
+	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
+	client := &hub.Client{DefaultAppKey: "planner"}
+	a := auth.New(conn, client, quiet)
+	w := &World{t: t, DB: conn, Client: client, Auth: a, People: a.People, DataDir: dir, KeyFile: keyFile}
+	w.Hub = fakehub.New(client, a.People.Forget)
+	w.Hub.Add(Admin, "PARENT")
+	mux := http.NewServeMux()
+	mux.Handle("/api/_test/", testRoutes(a))
+	mux.Handle("/", api.New(api.Deps{DB: conn, Hub: client, Auth: a}))
+	w.Handler = mux
+	t.Cleanup(func() {
+		client.Forget(nil)
+		a.People.Forget()
+		a.Forget()
+		conn.Close()
+	})
+	return w
+}
+
+func testRoutes(a *auth.Auth) http.Handler {
+	mux := http.NewServeMux()
+	config := huma.DefaultConfig("test", "0")
+	config.CreateHooks = nil
+	h := humago.New(mux, config)
+	changed := func(ctx context.Context, _ *struct{}) (*struct{ Body map[string]bool }, error) {
+		return &struct{ Body map[string]bool }{map[string]bool{"changed": true}}, nil
+	}
+	for _, method := range []string{http.MethodPost, http.MethodPatch, http.MethodDelete} {
+		huma.Register(h, huma.Operation{
+			OperationID: "test-change-" + method, Method: method, Path: ChangeRoute,
+			Middlewares: huma.Middlewares{a.Middleware(h, false)},
+		}, changed)
+	}
+	huma.Register(h, huma.Operation{
+		OperationID: "test-parents", Method: http.MethodGet, Path: ParentsRoute,
+		Middlewares: huma.Middlewares{a.Middleware(h, true)},
+	}, changed)
+	huma.Register(h, huma.Operation{
+		OperationID: "test-logged-in", Method: http.MethodGet, Path: LoggedInRoute,
+		Middlewares: huma.Middlewares{a.Middleware(h, false)},
+	}, changed)
+	return mux
 }
 
 // Response is an answer of the handler.
