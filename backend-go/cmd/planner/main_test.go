@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/frankandreas/family-planner/backend-go/internal/api"
 	"github.com/frankandreas/family-planner/backend-go/internal/crypto"
 	"github.com/frankandreas/family-planner/backend-go/internal/db"
 )
@@ -278,5 +279,53 @@ func TestDatabaseURLDefault(t *testing.T) {
 func TestUnknownCommand(t *testing.T) {
 	if err := run(context.Background(), []string{"bogus"}, nil, io.Discard); err == nil || !strings.Contains(err.Error(), "bogus") {
 		t.Errorf("err = %v", err)
+	}
+}
+
+// A request that outlives the stop (add-source after a slow Discover, a manual sync) runs on a context nobody cancels:
+// the database is closed only after it has written, as uvicorn waits for running requests.
+func TestServeClosesTheDatabaseOnlyAfterADetachedRequestHasWritten(t *testing.T) {
+	environment(t)
+	conn, err := db.Open(databaseURL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Setup(conn, os.Getenv("DATA_DIR")); err != nil {
+		t.Fatal(err)
+	}
+	started, release, wrote := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+	slow := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(started)
+		<-release // the sync is still talking to the calendar server
+		_, err := conn.Exec("UPDATE settings SET wall_theme = 'light'")
+		wrote <- err
+	})
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	ended := make(chan error, 1)
+	go func() {
+		ended <- (&app{conn: conn, handler: api.Track(slow)}).serve(ctx, listener, 100*time.Millisecond)
+	}()
+	go func() {
+		if resp, err := http.Get("http://" + listener.Addr().String() + "/"); err == nil {
+			resp.Body.Close()
+		}
+	}()
+	<-started
+	stop()
+	select {
+	case err := <-ended:
+		t.Fatalf("serve ended (%v) while a request still had to write", err)
+	case <-time.After(500 * time.Millisecond): // the grace is over: the connection is cut, the request goes on
+	}
+	close(release)
+	if err := <-wrote; err != nil {
+		t.Errorf("the write of the request that outlived the stop failed: %v", err)
+	}
+	if err := within(t, "serve", ended); err != nil {
+		t.Errorf("serve ended with %v", err)
 	}
 }

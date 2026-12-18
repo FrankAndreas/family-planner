@@ -94,6 +94,9 @@ func serve(ctx context.Context, args []string) error {
 // up to 30 s (scheduler.StopTimeout), so the compose file needs stop_grace_period: 40s; Docker's 10 s would kill the app.
 const stopWithin = 8 * time.Second
 
+// detachedWithin is how long after that a request that outlives its client may take to finish its write.
+const detachedWithin = 25 * time.Second
+
 // app is the running app: the handler, and the database it uses.
 type app struct {
 	conn    *sql.DB
@@ -128,6 +131,11 @@ func (a *app) serve(ctx context.Context, listener net.Listener, grace time.Durat
 	}
 	if errors.Is(failed, http.ErrServerClosed) {
 		failed = nil
+	}
+	// A request cut off above may still be writing (add-source after a slow Discover, a manual sync): wait for it, within the
+	// grace Docker gives (stop_grace_period 40 s: 8 s of Shutdown, then this)
+	if !api.WaitIdle(detachedWithin) {
+		slog.Warn("Requests were still writing at the stop and are given up")
 	}
 	<-stopped // the database stays open until the sync has ended or been given up
 	return errors.Join(failed, a.conn.Close())
