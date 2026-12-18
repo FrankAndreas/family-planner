@@ -1,0 +1,3 @@
+"https://calendar.example.org/ical/invented-family/private-0123456789abcdef/basic.ics"
+"{\"apple_id\": \"zoe.muster@example.org\", \"password\": \"abcd-efgh-ijkl-mnop\"}"
+"Grüezi, Zoë! ☃ 📅"

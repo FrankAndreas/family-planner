@@ -23,6 +23,8 @@ jobs:
           # Registry paths must be lowercase; change these if the repository moves
           - component: backend
             image: ghcr.io/frankandreas/family-planner/backend
+          - component: backend-go
+            image: ghcr.io/frankandreas/family-planner/backend-go
           - component: frontend
             image: ghcr.io/frankandreas/family-planner/frontend
     steps:
