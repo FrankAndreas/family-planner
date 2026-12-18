@@ -1,0 +1,56 @@
+{
+ "series": [
+  {
+   "uid": "geburtstag-1604@planner-test",
+   "first_start": "1604-03-14T23:25:52",
+   "last_end": null
+  }
+ ],
+ "ranges": [
+  {
+   "from": "2026-10-01T00:00:00+02:00",
+   "to": "2026-11-01T00:00:00+01:00",
+   "occurrences": []
+  },
+  {
+   "from": "2026-11-01T00:00:00+01:00",
+   "to": "2026-12-01T00:00:00+01:00",
+   "occurrences": []
+  },
+  {
+   "from": "2027-03-01T00:00:00+01:00",
+   "to": "2027-04-01T00:00:00+02:00",
+   "occurrences": [
+    {
+     "uid": "geburtstag-1604@planner-test",
+     "start": "2027-03-15",
+     "end": "2027-03-16",
+     "all_day": true,
+     "title": "Geburtstag ohne Jahr",
+     "location": "",
+     "description": ""
+    }
+   ]
+  },
+  {
+   "from": "2027-10-15T00:00:00+02:00",
+   "to": "2027-12-16T00:00:00+01:00",
+   "occurrences": []
+  },
+  {
+   "from": "2026-08-15T12:00:00+02:00",
+   "to": "2027-12-15T12:00:00+01:00",
+   "occurrences": [
+    {
+     "uid": "geburtstag-1604@planner-test",
+     "start": "2027-03-15",
+     "end": "2027-03-16",
+     "all_day": true,
+     "title": "Geburtstag ohne Jahr",
+     "location": "",
+     "description": ""
+    }
+   ]
+  }
+ ]
+}

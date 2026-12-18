@@ -40,7 +40,8 @@ func isoformat(t time.Time, date bool) string {
 
 // Expand reads a stored series and returns its occurrences that overlap [start, end), cancelled ones left out. zone is
 // the planner's zone. A series that can't be expanded (a bad rule, a rule past the step budget) is an error.
-func Expand(seriesICS string, start, end time.Time, zone *time.Location) ([]Occurrence, error) {
+func Expand(seriesICS string, start, end time.Time, zone *time.Location) (out []Occurrence, err error) {
+	defer recoverToError(&err)
 	_, blocks, err := readCalendar(seriesICS)
 	if err != nil {
 		return nil, err
@@ -67,7 +68,7 @@ func Expand(seriesICS string, start, end time.Time, zone *time.Location) ([]Occu
 	if err != nil {
 		return nil, err
 	}
-	var out []Occurrence
+	// out is the named result
 	for _, o := range found {
 		if o.comp.status == "CANCELLED" {
 			continue
@@ -293,6 +294,16 @@ func (s *series) makeRule(text string) (rule, error) {
 		rl.hasUntil = true
 		opt.Until = rl.until
 	}
+	// INTERVAL=0: dateutil gives nothing but DTSTART (the rule has no dates)
+	zeroInterval := false
+	for _, part := range kept {
+		if part == "INTERVAL=0" {
+			zeroInterval = true
+		}
+	}
+	if zeroInterval {
+		return rl, nil
+	}
 	if rl.r, err = rrule.NewRRule(*opt); err != nil {
 		return rule{}, err
 	}
@@ -482,6 +493,9 @@ func (s *series) starts(lo, hi *time.Time) ([]time.Time, error) {
 		}
 	}
 	for _, rl := range s.rules {
+		if rl.r == nil {
+			continue
+		}
 		var dates []time.Time
 		var err error
 		if lo == nil {

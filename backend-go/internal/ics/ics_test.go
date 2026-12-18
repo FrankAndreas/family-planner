@@ -337,3 +337,48 @@ func TestUnboundedSeriesWithRdateBeforeFirstStart(t *testing.T) {
 		t.Errorf("get %+v, want first start 2026-11-05 17:00 UTC", series)
 	}
 }
+
+// --- review fixes (Tasks 3a/3b) -----------------------------------------------------------------------------------------
+
+func TestAPanicWhileReadingOneSeriesBecomesAnError(t *testing.T) {
+	f := func() (err error) {
+		defer recoverToError(&err)
+		var list []int
+		_ = list[3]
+		return nil
+	}
+	if err := f(); err == nil {
+		t.Error("want an error, not a panic")
+	}
+}
+
+func TestInvalidUtf8KeepsTheLine(t *testing.T) {
+	text := "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:l@test\r\nSUMMARY:K\xe4se\r\nDTSTART;TZID=Europe/Zurich:20261105T090000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+	got := occurrences(t, text)
+	if len(got) != 1 || got[0].Title != "K\ufffdse" {
+		t.Errorf("get %+v, want the title K\\ufffdse", got)
+	}
+}
+
+func TestZoneCacheIsBounded(t *testing.T) {
+	for i := 0; i < 500; i++ {
+		zoneNamed("Nowhere/Zone" + strings.Repeat("x", i))
+	}
+	zoneNamed(strings.Repeat("y", 1000))
+	if n := zoneCount.Load(); n > zoneCacheMax {
+		t.Errorf("get %d cached names, want at most %d", n, zoneCacheMax)
+	}
+}
+
+func TestUtcNamesAreTheOnesWhoseTznameIsUtc(t *testing.T) {
+	for _, name := range []string{"UTC", "Etc/UTC", "Etc/UCT", "Etc/Universal", "Etc/Zulu", "UCT", "Universal", "Zulu"} {
+		if !isUTCName(name) {
+			t.Errorf("%s should be UTC", name)
+		}
+	}
+	for _, name := range []string{"GMT", "Etc/GMT", "Europe/London", ""} { // tzname() of these is not "UTC"
+		if isUTCName(name) {
+			t.Errorf("%s should not be UTC", name)
+		}
+	}
+}

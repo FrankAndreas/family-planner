@@ -141,6 +141,11 @@ func NewRRule(arg ROption) (*RRule, error) {
 		return nil, err
 	}
 	r := buildRRule(arg)
+	if r.freq == HOURLY && len(arg.Byhour) != 0 && len(r.byhour) == 0 ||
+		r.freq == MINUTELY && len(arg.Byminute) != 0 && len(r.byminute) == 0 ||
+		r.freq == SECONDLY && len(arg.Bysecond) != 0 && len(r.bysecond) == 0 {
+		return nil, errors.New("byxxx generates an empty set")
+	}
 	return &r, nil
 }
 
@@ -170,8 +175,8 @@ func buildRRule(arg ROption) RRule {
 
 	// UNTIL
 	if arg.Until.IsZero() {
-		// add largest representable duration (approximately 290 years).
-		r.until = r.dtstart.Add(time.Duration(1<<63 - 1))
+		// no end: as far as dateutil goes, the year MAXYEAR (not 290 years, which stopped a yearly rule from year 1604)
+		r.until = time.Date(MAXYEAR, time.December, 31, 23, 59, 59, 0, time.UTC)
 	} else {
 		arg.Until = arg.Until.Truncate(time.Second)
 		r.until = arg.Until
@@ -218,6 +223,9 @@ func buildRRule(arg ROption) RRule {
 		}
 	} else {
 		r.byhour = arg.Byhour
+		if r.freq == HOURLY {
+			r.byhour = reachable(arg.Byhour, r.interval, r.dtstart.Hour(), 24)
+		}
 	}
 	if len(arg.Byminute) == 0 {
 		if r.freq < MINUTELY {
@@ -225,6 +233,9 @@ func buildRRule(arg ROption) RRule {
 		}
 	} else {
 		r.byminute = arg.Byminute
+		if r.freq == MINUTELY {
+			r.byminute = reachable(arg.Byminute, r.interval, r.dtstart.Minute(), 60)
+		}
 	}
 	if len(arg.Bysecond) == 0 {
 		if r.freq < SECONDLY {
@@ -232,6 +243,9 @@ func buildRRule(arg ROption) RRule {
 		}
 	} else {
 		r.bysecond = arg.Bysecond
+		if r.freq == SECONDLY {
+			r.bysecond = reachable(arg.Bysecond, r.interval, r.dtstart.Second(), 60)
+		}
 	}
 
 	// Reset the timeset value
@@ -462,9 +476,15 @@ func (info *iterInfo) rebuild(year int, month time.Month) {
 					var i int
 					if n < 0 {
 						i = last + (n+1)*7
+						if i < 0 || i >= len(info.wdaymask) {
+							continue // a number too big for the period (-6MO): no such day, as in Python
+						}
 						i -= pymod(info.wdaymask[i]-wday, 7)
 					} else {
 						i = first + (n-1)*7
+						if i < 0 || i >= len(info.wdaymask) {
+							continue
+						}
 						i += pymod(7-info.wdaymask[i]+wday, 7)
 					}
 					if first <= i && i <= last {
@@ -565,6 +585,12 @@ type rIterator struct {
 	err      error
 }
 
+// stop ends the iteration with an error.
+func (iterator *rIterator) stop(err error) {
+	iterator.err = err
+	iterator.finished = true
+}
+
 func (iterator *rIterator) generate() {
 	if iterator.finished {
 		return
@@ -657,6 +683,10 @@ func (iterator *rIterator) generate() {
 				} else if !res.Before(r.dtstart) {
 					iterator.total++
 					iterator.remain.Append(res)
+					if iterator.total > MaxDates {
+						iterator.stop(ErrTooManySteps)
+						return
+					}
 					if iterator.count != 0 {
 						iterator.count--
 						if iterator.count == 0 {
@@ -686,6 +716,10 @@ func (iterator *rIterator) generate() {
 					} else if !res.Before(r.dtstart) {
 						iterator.total++
 						iterator.remain.Append(res)
+						if iterator.total > MaxDates {
+							iterator.stop(ErrTooManySteps)
+							return
+						}
 						if iterator.count != 0 {
 							iterator.count--
 							if iterator.count == 0 {
@@ -741,7 +775,11 @@ func (iterator *rIterator) generate() {
 				// Jump to one iteration before next day
 				iterator.hour += ((23 - iterator.hour) / r.interval) * r.interval
 			}
-			for {
+			for turns := 0; ; turns++ {
+				if turns > 24 {
+					iterator.stop(ErrTooManySteps)
+					return
+				}
 				iterator.hour += r.interval
 				div, mod := divmod(iterator.hour, 24)
 				if div != 0 {
@@ -759,7 +797,11 @@ func (iterator *rIterator) generate() {
 				// Jump to one iteration before next day
 				iterator.minute += ((1439 - (iterator.hour*60 + iterator.minute)) / r.interval) * r.interval
 			}
-			for {
+			for turns := 0; ; turns++ {
+				if turns > 1440 {
+					iterator.stop(ErrTooManySteps)
+					return
+				}
 				iterator.minute += r.interval
 				div, mod := divmod(iterator.minute, 60)
 				if div != 0 {
@@ -783,7 +825,11 @@ func (iterator *rIterator) generate() {
 				// Jump to one iteration before next day
 				iterator.second += (((86399 - (iterator.hour*3600 + iterator.minute*60 + iterator.second)) / r.interval) * r.interval)
 			}
-			for {
+			for turns := 0; ; turns++ {
+				if turns > 86400 {
+					iterator.stop(ErrTooManySteps)
+					return
+				}
 				iterator.second += r.interval
 				div, mod := divmod(iterator.second, 60)
 				if div != 0 {
@@ -976,4 +1022,25 @@ func (iterator *rIterator) pastUntil() bool {
 	}
 	periodStart := time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
 	return periodStart.Add(-untilMargin).After(r.until)
+}
+
+// reachable is dateutil's __construct_byset: with FREQ=HOURLY (MINUTELY, SECONDLY) and an INTERVAL that doesn't divide
+// evenly into 24 (60), only some values of BYHOUR (BYMINUTE, BYSECOND) can ever be reached from DTSTART. The others
+// are dropped, and when none is left the rule is refused ("byxxx generates an empty set"), as Python refuses it.
+func reachable(values []int, interval, start, base int) []int {
+	g := gcd(interval, base)
+	var out []int
+	for _, v := range values {
+		if g == 1 || pymod(v-start, g) == 0 {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+func gcd(a, b int) int {
+	for b != 0 {
+		a, b = b, a%b
+	}
+	return a
 }

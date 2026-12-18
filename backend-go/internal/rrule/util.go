@@ -19,6 +19,10 @@ const (
 // never matches would walk until the year 9999. When the budget is spent the iterator returns ErrTooManySteps.
 const MaxSteps = 100000
 
+// MaxDates caps the dates one iterator produces (one call of All or Between), so a dense rule (every minute of every
+// hour, with a COUNT in the billions) can't fill the memory before the step budget ends. Not in upstream.
+const MaxDates = 1000000
+
 // ErrTooManySteps is returned when an iterator needs more than MaxSteps periods.
 var ErrTooManySteps = errors.New("rrule: too many steps")
 

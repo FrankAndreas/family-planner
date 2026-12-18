@@ -59,6 +59,9 @@ func strToWeekday(str string) (Weekday, error) {
 		if e != nil {
 			return Weekday{}, e
 		}
+		if n == 0 {
+			return Weekday{}, errors.New("BYDAY number can't be 0: " + str)
+		}
 		result.n = n
 	}
 	return result, nil
