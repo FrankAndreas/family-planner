@@ -10,6 +10,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -514,4 +515,31 @@ func TestHubLinksNeedNoLogin(t *testing.T) {
 	if got["login_url"] != "http://hub.local.test" || got["logout_url"] != "http://hub.local.test/logout" {
 		t.Fatalf("got %v", got)
 	}
+}
+
+// Of two cookies with one name the last counts, as Starlette's cookie parser has it
+func TestTheLastOfTwoHubSessionCookiesCounts(t *testing.T) {
+	w := apitest.New(t)
+	both := func(first, second string) apitest.Headers {
+		return apitest.Headers{"Cookie": "hub_session=" + fakehub.Token(first) + "; hub_session=" + fakehub.Token(second)}
+	}
+	wantStatus(t, w.Get(apitest.ParentsRoute, both("nobody", admin)), 200)
+	wantStatus(t, w.Get(apitest.ParentsRoute, both(admin, "nobody")), 401)
+}
+
+// A hub that stops answering just as someone's role changed is a 503, not an error 500 or a login on old data
+func TestAStalePersonWhileTheHubFailsOnTheForcedRefreshIs503(t *testing.T) {
+	w := apitest.New(t)
+	w.Hub.Add("Mama", "PARENT")
+	wantStatus(t, me(w, apitest.Login("Mama")), 200) // the routine refresh has just run
+	w.Hub.Edit("Mama", func(p *hub.Person) { p.Role = "CHILD" })
+	w.Client.Forget(nil)
+	inner := w.Client.Transport
+	w.Client.Transport = func(path string, h map[string]string) (int, []byte, error) {
+		if strings.HasSuffix(path, "/people") {
+			return 0, nil, fmt.Errorf("%w: down", hub.ErrUnavailable)
+		}
+		return inner(path, h)
+	}
+	wantError(t, me(w, apitest.Login("Mama")), 503, "hub_unavailable")
 }
