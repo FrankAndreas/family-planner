@@ -237,6 +237,9 @@ Each task goes to the `go-porter` helper. One `migration-reviewer` run on the wh
 
 ## Deliberate differences
 
+The calendar differences below (mixed BYDAY, the summer-time gap, the step budget, numbered weekdays too big,
+BYEASTER, `X-WR-TIMEZONE` with a non-standard name) were approved by Andreas on 2026-12-18.
+
 - No way back on the same database: Go moves it to `0003` and drops the stored events; they come back at the first
   sync. Until that sync ends (seconds), the wall shows no events.
 - Zone names that aren't standard (Windows names, feed-defined zones) count as the planner's zone.
@@ -258,6 +261,8 @@ Each task goes to the `go-porter` helper. One `migration-reviewer` run on the wh
 - BYEASTER (dateutil) isn't iCalendar: Go skips the event ("unknown property"), Python expands it.
 - `X-WR-TIMEZONE` with a name that isn't a standard zone counts as the planner's zone; Python raises and the sync of
   that feed fails.
+- `go.mod` keeps `github.com/teambition/rrule-go` as an indirect module because go-ical imports it (approved by
+  Andreas, 2026-12-18). None of our packages may import it: `TestNoPackageImportsUpstreamRrule` checks this.
 - To be filled in by the porters and the proof, as in brightville's design: strict JSON types where Pydantic coerces,
   the wording of 422 details, and the hub colour `""` stored as NULL (hub client v0.2.0).
 
