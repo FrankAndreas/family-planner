@@ -37,8 +37,9 @@ ENC_KEY_FILE=../secrets/enc_key scripts/dev-backend.sh   # API on :8000, logins 
 cd frontend && npm install && npm run dev               # app on :5173, /api forwarded to :8000
 cd frontend && npm run lint && npm test                 # frontend checks
 # Browser tests: the hub runs from its Docker image (HUB_IMAGE, default ghcr.io/frankandreas/family-hub/backend:latest;
-# docker pull it for a newer hub)
-cd e2e && npm install && E2E_PYTHON=../venv/bin/python npm test
+# docker pull it for a newer hub), the backend from the Go image built here (PLANNER_IMAGE to use another)
+docker build -t family-planner-backend-go:local backend-go
+cd e2e && npm install && npm test
 ```
 
 The repository is public: tests and docs use invented people and placeholders (`<domain>`, `<NAS_IP>`), never a real

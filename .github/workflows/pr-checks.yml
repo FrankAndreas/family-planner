@@ -64,8 +64,8 @@ jobs:
       - run: npm test
       - run: npm run build
 
-  # Browser tests: Playwright starts the family hub (the logins, from the hub's image), the backend (fresh SQLite
-  # database) and the frontend itself (e2e/)
+  # Browser tests: Playwright starts the family hub (the logins, from the hub's image), the Go backend (from the image
+  # built here, fresh SQLite database) and the frontend itself (e2e/)
   e2e:
     name: Browser tests
     runs-on: ubuntu-latest
@@ -102,7 +102,9 @@ jobs:
           pytest tests/test_settings_api.py -k themes_match_the_package -rs | tee "$RUNNER_TEMP/themes.txt"
           ! grep -q SKIPPED "$RUNNER_TEMP/themes.txt"
       - run: docker pull "${HUB_IMAGE:-ghcr.io/frankandreas/family-hub/backend:latest}"
-      - run: cd e2e && E2E_PYTHON=python npm test
+      # The image the browser tests start (e2e/playwright.config.ts: family-planner-backend-go:local)
+      - run: docker build -t family-planner-backend-go:local backend-go
+      - run: cd e2e && npm test
       - if: failure()
         uses: actions/upload-artifact@v7
         with:

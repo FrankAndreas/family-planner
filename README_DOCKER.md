@@ -140,7 +140,10 @@ scripts/deploy-nas.sh
 
 ### Rolling back an update
 
-First **disable the scheduled task**, otherwise the next night installs the same version again. Then:
+`nas-update.sh` rolls back by itself if the new version doesn't get healthy, and finishes or undoes an update that was cut
+off (a power cut). Only when it says "THE ROLLBACK FAILED TOO", or leaves `db-backups/UNDO-FAILED.txt`, is it done by
+hand: it names the backup and the images from before. First **disable the scheduled task**, otherwise the next night
+installs the same version again. Then, with the image names it gives (or `:previous`):
 
 ```bash
 cd /volume1/docker/family-planner
@@ -157,6 +160,74 @@ sudo sh -c 'cp -p data/planner.db data/restored.db &&
     mv data/restored.db data/planner.db'
 sudo docker-compose up -d backend frontend
 ```
+
+## Trying the Go backend
+
+The planner's backend exists twice: Python (`…/backend`) and Go (`…/backend-go`). Same API, same database file, same
+`compose.yaml` but for three lines. The switch is one step, and it is **one way**: the first start of Go moves the
+database to schema version `0003` (it first makes the backup `data/backups/planner-before-migration-*.db`, then deletes the
+stored events, which the first sync fetches again within 5 minutes; sources, calendars, people and settings stay). Python
+doesn't know `0003` and doesn't start on it. The way back is that backup ("The way back" below).
+
+### The switch
+
+1. **Merge** the pull request, wait until `main` is green and the image `ghcr.io/frankandreas/family-planner/backend-go`
+   is published, and make the package **public** (GitHub → Packages → backend-go → Package settings), or the NAS can't pull it.
+2. **Edit `compose.yaml` on the NAS once.** Three changes in the `backend` part; the frontend and everything else stay:
+   ```yaml
+       image: ghcr.io/frankandreas/family-planner/backend-go:latest
+   ```
+   ```yaml
+         test: [ "CMD-SHELL", "planner healthcheck 2>/dev/null || python3 -c 'import urllib.request; urllib.request.urlopen(\"http://localhost:8000/health\")' 2>/dev/null || exit 1" ]
+   ```
+   (this one fits both backends) and, in the list under `environment`:
+   ```yaml
+         - GOMEMLIMIT=64MiB
+   ```
+3. **Run `scripts/deploy-nas.sh` from the laptop.** It uploads the current `nas-update.sh`, runs it, and shows the result:
+   the script pulls `backend-go`, backs up the database through the Python backend that still runs, stops it, installs
+   Go and waits until it is healthy. It should end with "Update complete, backend healthy". If Go doesn't get healthy
+   within 5 minutes, the script puts Python and the database back by itself and ends with "rolled back to the previous
+   version, which is healthy"; `logs/update.log` says why.
+
+**Never use `docker compose up` for the switch**: it starts Go without the backup from just before and without the
+rollback. Let the script do it.
+
+### The checklist
+
+- The wall (`/display`) and the settings at home: events show, a parent can log in and open the settings (everyone may
+  have to log in again once).
+- **Jetzt aktualisieren** for each source: every source says "last updated" with the time now, and its events are back on
+  the wall (until the first sync they are gone, as said above).
+- Memory: `sudo docker stats --no-stream planner-backend` (about 20 MiB at rest; the Python one used 80 MB).
+- The next morning: `logs/update.log` ends with "Up to date", and `data/backups` has the nightly
+  `planner-nightly-*.db` (made around 03:00).
+
+### The way back
+
+Only if Go can't stay. **What was entered under Go (sources, calendars, settings) is lost then**: the database goes back
+to what it was at the switch. The events come back with Python's first sync.
+
+1. Disable the scheduled task, so it doesn't install Go again at night.
+2. In `compose.yaml` put the image line back to `ghcr.io/frankandreas/family-planner/backend:latest` (the healthcheck
+   line fits both).
+3. Stop the backend and put the backup from before the move in place of the database. `ls -l data/backups/` shows the
+   `planner-before-migration-*.db`: take the one made at the switch (`logs/update.log` says when; older ones are from Python's
+   own migrations). The copy keeps the database's owner,
+   and what Go left is kept as `data/planner-go.db`:
+   ```bash
+   cd /volume1/docker/family-planner
+   sudo docker stop planner-backend
+   sudo sh -c 'cp -p data/planner.db data/planner-go.db &&
+       cp -p data/planner.db data/restored.db &&
+       cat data/backups/planner-before-migration-YYYYMMDD-HHMMSS.db > data/restored.db &&
+       rm -f data/planner.db-journal data/planner.db-wal data/planner.db-shm &&
+       mv data/restored.db data/planner.db'
+   ```
+4. Start Python, and enable the task again: `sudo docker-compose up -d backend frontend && sudo docker-compose restart frontend`.
+
+Do not just change the image line and run `nas-update.sh`: it tries, sees Python fail on schema `0003`, puts Go back and
+says so in the log ("WARNING: The Go backend has moved the database to schema 0003 …").
 
 ## How fast changes arrive
 

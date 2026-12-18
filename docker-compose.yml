@@ -35,12 +35,15 @@ services:
       # de or en: the language of the wall (it has no login)
       - DEFAULT_LANGUAGE=${DEFAULT_LANGUAGE:-de}
       - TZ=${TZ:-Europe/Zurich}
+      # The Go backend's soft memory cap, below mem_limit (the Python backend ignores it)
+      - GOMEMLIMIT=64MiB
     mem_limit: 256m
     restart: unless-stopped
     # On stop the backend lets a running calendar sync finish (up to 30 s) before it exits
     stop_grace_period: 40s
     healthcheck:
-      test: [ "CMD-SHELL", "python3 -c 'import urllib.request; urllib.request.urlopen(\"http://localhost:8000/health\")' || exit 1" ]
+      # Fits both backends: "planner healthcheck" is the Go one's, python3 the Python one's
+      test: [ "CMD-SHELL", "planner healthcheck 2>/dev/null || python3 -c 'import urllib.request; urllib.request.urlopen(\"http://localhost:8000/health\")' 2>/dev/null || exit 1" ]
       interval: 30s
       timeout: 10s
       retries: 3
