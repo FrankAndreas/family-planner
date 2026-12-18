@@ -23,6 +23,7 @@ import (
 	"github.com/frankandreas/family-planner/backend-go/internal/config"
 	"github.com/frankandreas/family-planner/backend-go/internal/crypto"
 	"github.com/frankandreas/family-planner/backend-go/internal/db"
+	"github.com/frankandreas/family-planner/backend-go/internal/scheduler"
 )
 
 func main() {
@@ -98,17 +99,25 @@ type app struct {
 	handler http.Handler
 }
 
-// serve answers the listener's requests until ctx ends. Then it takes no more, lets those running finish within grace
-// (and, later, the scheduler's sync), and closes the database last.
+// serve answers the listener's requests until ctx ends. Then it takes no more, lets those running finish within grace,
+// and in the same time lets the scheduler's running sync finish (up to scheduler.StopTimeout), and closes the database
+// last. The scheduler runs from the start, unless SYNC_DISABLED=1.
 func (a *app) serve(ctx context.Context, listener net.Listener, grace time.Duration) error {
 	srv := &http.Server{Handler: a.handler, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second}
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(listener) }()
+	scheduler.Start(a.conn)
 	var failed error
 	select {
 	case failed = <-served:
 	case <-ctx.Done():
 	}
+	// The sync is told to stop first, and takes its time while the requests finish
+	stopped := make(chan struct{})
+	go func() {
+		scheduler.Stop()
+		close(stopped)
+	}()
 	stopping, cancel := context.WithTimeout(context.Background(), grace)
 	defer cancel()
 	// Shutdown makes Serve return at once: it is Shutdown that is waited for
@@ -119,6 +128,7 @@ func (a *app) serve(ctx context.Context, listener net.Listener, grace time.Durat
 	if errors.Is(failed, http.ErrServerClosed) {
 		failed = nil
 	}
+	<-stopped // the database stays open until the sync has ended or been given up
 	return errors.Join(failed, a.conn.Close())
 }
 

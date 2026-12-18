@@ -26,6 +26,8 @@ import (
 	"github.com/frankandreas/family-planner/backend-go/internal/auth"
 	"github.com/frankandreas/family-planner/backend-go/internal/db"
 	"github.com/frankandreas/family-planner/backend-go/internal/people"
+	"github.com/frankandreas/family-planner/backend-go/internal/sources"
+	"github.com/frankandreas/family-planner/backend-go/internal/sources/fakeweb"
 )
 
 // Admin is the parent every test starts with.
@@ -79,7 +81,9 @@ type World struct {
 	// Client is the hub client of the app (its Transport is the fake hub's; a test may wrap it).
 	Client *hub.Client
 	// Hub is the fake family hub.
-	Hub    *fakehub.Hub
+	Hub *fakehub.Hub
+	// Web is the fake web of the calendar sources (sources.Transport): no test reaches the network.
+	Web    *fakeweb.Web
 	Auth   *auth.Auth
 	People *people.People
 	// DataDir is the folder of the app's files (DATA_DIR), empty at first.
@@ -119,11 +123,14 @@ func New(t *testing.T) *World {
 	w := &World{t: t, DB: conn, Client: client, Auth: a, People: a.People, DataDir: dir, KeyFile: keyFile}
 	w.Hub = fakehub.New(client, a.People.Forget)
 	w.Hub.Add(Admin, "PARENT")
+	w.Web = fakeweb.New()
+	sources.Transport = w.Web
 	mux := http.NewServeMux()
 	mux.Handle("/api/_test/", testRoutes(a))
 	mux.Handle("/", api.New(api.Deps{DB: conn, Hub: client, Auth: a}))
 	w.Handler = mux
 	t.Cleanup(func() {
+		sources.Transport = nil
 		client.Forget(nil)
 		a.People.Forget()
 		a.Forget()
