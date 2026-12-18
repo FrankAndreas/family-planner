@@ -5,9 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"encoding/xml"
+	"errors"
 	"io"
-	"net/url"
-	"path"
 	"strings"
 	"time"
 
@@ -39,8 +38,16 @@ type RemoteCalendar struct {
 	CTag *string
 }
 
+// hrefElement is an element with <d:href>s; the first counts, as Python's findtext does.
 type hrefElement struct {
-	Href string `xml:"DAV: href"`
+	Hrefs []string `xml:"DAV: href"`
+}
+
+func (h *hrefElement) href() string {
+	if h == nil || len(h.Hrefs) == 0 {
+		return ""
+	}
+	return pytext.Strip(h.Hrefs[0])
 }
 
 type prop struct {
@@ -60,7 +67,7 @@ type prop struct {
 
 type multistatus struct {
 	Responses []struct {
-		Href      string `xml:"DAV: href"`
+		Hrefs     []string `xml:"DAV: href"`
 		Propstats []struct {
 			Status string `xml:"DAV: status"`
 			Prop   *prop  `xml:"DAV: prop"`
@@ -77,45 +84,114 @@ func propfindBody(props string) string {
 	return `<?xml version="1.0"?><d:propfind ` + prefix + `><d:prop>` + props + `</d:prop></d:propfind>`
 }
 
-// urljoin is Python's urljoin for the hrefs a server sends: an address, a path from the root, or a path from the
-// base. The string is kept as sent (not re-encoded): it is the calendar's remote_id and stays the same as Python's.
+// urljoin is Python's urllib.parse.urljoin (3.15) for the hrefs a server sends. The string is kept as sent (not
+// re-encoded): it is the calendar's remote_id and stays the same as Python's.
 func urljoin(base, ref string) string {
+	if base == "" {
+		return ref
+	}
 	if ref == "" {
 		return base
 	}
-	b, err := url.Parse(base)
-	r, err2 := url.Parse(ref)
-	if err != nil || err2 != nil {
+	bScheme, bNet, bPath, bQuery, _ := splitURL(base)
+	scheme, netloc, p, query, fragment := splitURL(ref)
+	if scheme != "" && scheme != bScheme {
 		return ref
 	}
-	switch {
-	case r.Scheme != "" || r.Host != "":
-		return ref
-	case strings.HasPrefix(ref, "/"):
-		return b.Scheme + "://" + b.Host + cleanDots(ref)
+	if scheme == "" {
+		scheme = bScheme
 	}
-	return b.ResolveReference(r).String()
+	if netloc != "" {
+		return joinURL(scheme, netloc, removeDots(p), query, fragment)
+	}
+	netloc = bNet
+	if p == "" {
+		p = bPath
+		if query == "" {
+			query = bQuery
+		}
+		return joinURL(scheme, netloc, p, query, fragment)
+	}
+	if !strings.HasPrefix(p, "/") {
+		p = bPath[:strings.LastIndex(bPath, "/")+1] + p
+	}
+	return joinURL(scheme, netloc, removeDots(p), query, fragment)
 }
 
-// cleanDots takes "." and ".." out of the path of a reference that starts with "/" (the query stays).
-func cleanDots(ref string) string {
-	p, q, hasQuery := strings.Cut(ref, "?")
-	if strings.Contains(p, "/.") {
-		trailing := strings.HasSuffix(p, "/")
-		p = path.Clean(p)
-		if trailing && p != "/" {
-			p += "/"
+// splitURL is urlsplit: scheme (lower case), "//netloc", path, query and fragment, the last two with their marks
+// dropped (a query "?" alone is lost, as in Python).
+func splitURL(u string) (scheme, netloc, p, query, fragment string) {
+	u, fragment, _ = strings.Cut(u, "#")
+	if i := strings.Index(u, ":"); i > 0 {
+		valid := true
+		for j, r := range u[:i] {
+			if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || j > 0 && (r >= '0' && r <= '9' || r == '+' || r == '-' || r == '.')) {
+				valid = false
+			}
+		}
+		if valid {
+			scheme, u = strings.ToLower(u[:i]), u[i+1:]
 		}
 	}
-	if hasQuery {
-		return p + "?" + q
+	if rest, ok := strings.CutPrefix(u, "//"); ok {
+		end := strings.IndexAny(rest, "/?")
+		if end < 0 {
+			end = len(rest)
+		}
+		netloc, u = rest[:end], rest[end:]
 	}
-	return p
+	u, query, _ = strings.Cut(u, "?")
+	return scheme, netloc, u, query, fragment
+}
+
+func joinURL(scheme, netloc, p, query, fragment string) string {
+	out := p
+	if netloc != "" || scheme != "" && p != "" && strings.HasPrefix(p, "//") {
+		out = "//" + netloc + p
+	}
+	if scheme != "" {
+		out = scheme + ":" + out
+	}
+	if query != "" {
+		out += "?" + query
+	}
+	if fragment != "" {
+		out += "#" + fragment
+	}
+	return out
+}
+
+// removeDots is RFC 3986's remove_dot_segments: "." and ".." go, empty segments (a "//") stay.
+func removeDots(p string) string {
+	if !strings.HasPrefix(p, "/") {
+		return p
+	}
+	segments := strings.Split(p, "/")[1:]
+	out := []string{""}
+	for i, s := range segments {
+		last := i == len(segments)-1
+		switch s {
+		case ".":
+			if last {
+				out = append(out, "")
+			}
+		case "..":
+			if len(out) > 1 {
+				out = out[:len(out)-1]
+			}
+			if last {
+				out = append(out, "")
+			}
+		default:
+			out = append(out, s)
+		}
+	}
+	return strings.Join(out, "/")
 }
 
 // request is a WebDAV request; its <response>s with a 200 status, as (absolute href, prop).
 func (c *davClient) request(ctx context.Context, method, rawURL, body, depth string) ([]davItem, error) {
-	req, err := request(ctx, method, rawURL, []byte(body))
+	req, err := request(ctx, method, rawURL, []byte(body), CodeUnreachable)
 	if err != nil {
 		return nil, err
 	}
@@ -140,7 +216,10 @@ func (c *davClient) request(ctx context.Context, method, rawURL, body, depth str
 	}
 	var found []davItem
 	for _, item := range doc.Responses {
-		href := pytext.Strip(item.Href)
+		href := ""
+		if len(item.Hrefs) > 0 {
+			href = pytext.Strip(item.Hrefs[0])
+		}
 		for _, ps := range item.Propstats {
 			if strings.Contains(ps.Status+" ", " 200 ") && ps.Prop != nil {
 				found = append(found, davItem{urljoin(rawURL, href), *ps.Prop})
@@ -154,8 +233,8 @@ type davClient struct{ appleID, password string }
 
 func firstHref(items []davItem, pick func(prop) *hrefElement) string {
 	for _, item := range items {
-		if e := pick(item.Prop); e != nil && pytext.Strip(e.Href) != "" {
-			return pytext.Strip(e.Href)
+		if href := pick(item.Prop).href(); href != "" {
+			return href
 		}
 	}
 	return ""
@@ -209,7 +288,7 @@ func (c *davClient) calendars(ctx context.Context, home string) ([]RemoteCalenda
 			name = href[strings.LastIndex(href, "/")+1:]
 		}
 		var ctag *string
-		if p.CTag != nil && pytext.Strip(*p.CTag) != "" {
+		if p.CTag != nil && *p.CTag != "" { // blank is a ctag too, as in Python: it is the empty one
 			tag := pytext.Strip(*p.CTag)
 			ctag = &tag
 		}
@@ -273,13 +352,16 @@ func syncCalDAV(ctx context.Context, conn dbConn, src q.Source, force bool) erro
 		return err
 	}
 	var secret struct {
-		AppleID  string `json:"apple_id"`
-		Password string `json:"password"`
+		AppleID  *string `json:"apple_id"`
+		Password *string `json:"password"`
 	}
 	if err := json.Unmarshal([]byte(plain), &secret); err != nil {
 		return err
 	}
-	c := &davClient{secret.AppleID, secret.Password}
+	if secret.AppleID == nil || secret.Password == nil {
+		return errors.New("credential without apple_id or password") // Python's KeyError: source_invalid, logged by type
+	}
+	c := &davClient{*secret.AppleID, *secret.Password}
 	base := src.BaseUrl.String
 	if !src.BaseUrl.Valid || base == "" {
 		if base, err = c.home(ctx); err != nil {

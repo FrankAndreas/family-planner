@@ -90,7 +90,8 @@ func serve(ctx context.Context, args []string) error {
 	return (&app{conn: conn, handler: api.New(api.Deps{DB: conn, Hub: hubClient})}).serve(ctx, listener, stopWithin)
 }
 
-// stopWithin is how long stopping may take in all: Docker kills the app 10 seconds after the stop signal.
+// stopWithin is how long the HTTP server may take to finish its requests. The scheduler's Stop runs beside it and may take
+// up to 30 s (scheduler.StopTimeout), so the compose file needs stop_grace_period: 40s; Docker's 10 s would kill the app.
 const stopWithin = 8 * time.Second
 
 // app is the running app: the handler, and the database it uses.
