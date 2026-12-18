@@ -11,12 +11,19 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 
+	"github.com/frankandreas/family-hub/go/hub"
+
+	"github.com/frankandreas/family-planner/backend-go/internal/auth"
 	"github.com/frankandreas/family-planner/backend-go/internal/config"
 )
 
 // Deps is what the handlers need. Its fields come with the parts that use them.
 type Deps struct {
 	DB *sql.DB
+	// Hub is the family hub as the planner sees it (nil: the real one, "planner" as the app's key).
+	Hub *hub.Client
+	// Auth resolves the logins and owns the people refresh (nil: a new one for DB and Hub).
+	Auth *auth.Auth
 }
 
 type healthOutput struct {
@@ -41,7 +48,20 @@ type server struct {
 	api huma.API
 }
 
+// loggedIn registers an operation behind the hub login (and the change header of a cookie login); parentOnly adds the
+// parents' rule. Viewing (the wall's routes) needs no login and doesn't use it.
+func loggedIn[I, O any](s *server, op huma.Operation, parentOnly bool, handler func(context.Context, *I) (*O, error)) {
+	op.Middlewares = append(op.Middlewares, s.Auth.Middleware(s.api, parentOnly))
+	huma.Register(s.api, op, handler)
+}
+
 func newServer(deps Deps) (*server, *http.ServeMux) {
+	if deps.Hub == nil {
+		deps.Hub = &hub.Client{DefaultAppKey: "planner"}
+	}
+	if deps.Auth == nil {
+		deps.Auth = auth.New(deps.DB, deps.Hub, nil)
+	}
 	mux := http.NewServeMux()
 	s := &server{Deps: deps, api: humago.New(mux, newConfig())}
 	huma.Register(s.api, huma.Operation{
@@ -51,6 +71,7 @@ func newServer(deps Deps) (*server, *http.ServeMux) {
 	}, func(ctx context.Context, _ *struct{}) (*healthOutput, error) {
 		return &healthOutput{Body: map[string]string{"status": "ok"}}, nil
 	})
+	s.registerLogins()
 	return s, mux
 }
 
