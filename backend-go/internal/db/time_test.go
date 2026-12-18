@@ -69,3 +69,11 @@ func TestUTCTimeRoundTripsThroughTheDatabase(t *testing.T) {
 		t.Errorf("stored %q", text)
 	}
 }
+
+// In the API's document a time is a string, a date-time
+func TestUTCTimeIsADateTimeInTheDocument(t *testing.T) {
+	s := db.UTCTime{}.Schema(nil)
+	if s.Type != "string" || s.Format != "date-time" {
+		t.Fatalf("schema = %+v", s)
+	}
+}

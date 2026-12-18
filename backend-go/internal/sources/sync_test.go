@@ -9,9 +9,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/frankandreas/family-planner/backend-go/internal/db/q"
-	"github.com/frankandreas/family-planner/backend-go/internal/store"
 )
 
 // A manual "Jetzt aktualisieren" while the scheduler syncs the same source: one download, no false error, no duplicates.
@@ -154,38 +151,6 @@ func TestAPanicInOneSourceIsSourceInvalidAndTheRoundGoesOn(t *testing.T) {
 	}
 	if strings.Contains(logged.String(), "boom") || strings.Contains(logged.String(), "s3cr3t") || !strings.Contains(logged.String(), "string") {
 		t.Errorf("log: %s", logged)
-	}
-}
-
-// While a source is slow the database stays free: a read answers at once (Task 5 asks /api/events here).
-func TestEventsAnswerDuringASlowSync(t *testing.T) {
-	e := newEnv(t)
-	e.web.Set(googleURL, one)
-	id := e.addGoogle(googleURL, "Mama")
-	asked, release := make(chan struct{}), make(chan struct{})
-	e.web.Before = func(*http.Request) { close(asked); <-release }
-	done := make(chan error, 1)
-	go func() { done <- SyncSource(context.Background(), e.conn, id, false) }()
-	<-asked
-	began := time.Now()
-	row, err := store.Settings(context.Background(), q.New(e.conn))
-	if err != nil || row.FamilyColor == "" {
-		t.Errorf("settings: %+v %v", row, err)
-	}
-	var series int
-	if err := e.conn.QueryRow("SELECT COUNT(*) FROM series").Scan(&series); err != nil {
-		t.Error(err)
-	}
-	if took := time.Since(began); took > 200*time.Millisecond {
-		t.Errorf("the reads took %v during a slow source", took)
-	}
-	time.Sleep(2 * time.Second) // the source stays slow for 2 s in all
-	close(release)
-	if err := <-done; err != nil {
-		t.Fatal(err)
-	}
-	if got := e.seriesUIDs(id); !slices.Equal(got, []string{"one@test"}) {
-		t.Errorf("series = %v", got)
 	}
 }
 

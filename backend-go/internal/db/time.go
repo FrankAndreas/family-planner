@@ -5,6 +5,8 @@ import (
 	"database/sql/driver"
 	"fmt"
 	"time"
+
+	"github.com/danielgtaylor/huma/v2"
 )
 
 // storedLayout is how a datetime is stored (SQLAlchemy's layout, which all rows have): naive UTC, the fraction always
@@ -55,4 +57,9 @@ func (t UTCTime) MarshalJSON() ([]byte, error) {
 		layout += ".000000"
 	}
 	return []byte(`"` + t.UTC().Format(layout) + `+00:00"`), nil
+}
+
+// Schema is a string in the API's document, as a date-time.
+func (UTCTime) Schema(huma.Registry) *huma.Schema {
+	return &huma.Schema{Type: huma.TypeString, Format: "date-time"}
 }

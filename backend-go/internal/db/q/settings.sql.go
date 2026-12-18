@@ -7,6 +7,7 @@ package q
 
 import (
 	"context"
+	"database/sql"
 )
 
 const ensureSettings = `-- name: EnsureSettings :exec
@@ -28,4 +29,18 @@ func (q *Queries) GetSettings(ctx context.Context) (Setting, error) {
 	var i Setting
 	err := row.Scan(&i.ID, &i.FamilyColor, &i.WallTheme)
 	return i, err
+}
+
+const updateSettings = `-- name: UpdateSettings :exec
+UPDATE settings SET family_color = ?, wall_theme = ? WHERE id = 1
+`
+
+type UpdateSettingsParams struct {
+	FamilyColor string         `db:"family_color"`
+	WallTheme   sql.NullString `db:"wall_theme"`
+}
+
+func (q *Queries) UpdateSettings(ctx context.Context, arg UpdateSettingsParams) error {
+	_, err := q.db.ExecContext(ctx, updateSettings, arg.FamilyColor, arg.WallTheme)
+	return err
 }

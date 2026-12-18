@@ -2,15 +2,15 @@ package api_test
 
 // Logging in through the family hub, and the people the hub gives the planner (tests/test_hub_login.py). Invented people.
 //
-// Python reads the people through /api/people and /api/calendars, and uses /api/sources and PATCH /api/settings as
-// routes behind the login; those routes come with the settings API (a later task). Here the people are read from the
-// table, and apitest's test routes stand in for the others: ParentsRoute (parents only), ChangeRoute (a change).
+// The routes behind the login are the real ones, as in Python: GET /api/sources (parents only), PATCH /api/settings (a
+// change), and the people are read through /api/people and /api/calendars.
 
 import (
 	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -23,6 +23,11 @@ import (
 )
 
 const admin = apitest.Admin
+
+// sources is the route the tests use for "a request behind the login, for parents only" (Python: GET /api/sources)
+const sources = "/api/sources"
+
+var colorBody = map[string]string{"family_color": "#112233"}
 
 func code(r *apitest.Response) any { return r.JSON()["detail"] }
 
@@ -46,7 +51,7 @@ func me(w *apitest.World, headers apitest.Headers) *apitest.Response {
 
 // row is a row of the people table.
 type row struct {
-	hubID        int
+	id, hubID    int
 	name, role   string
 	color, theme sql.NullString
 	isActive     bool
@@ -54,7 +59,7 @@ type row struct {
 
 func people(t *testing.T, w *apitest.World) []row {
 	t.Helper()
-	rows, err := w.DB.Query("SELECT hub_id, name, role, color, theme, is_active FROM people ORDER BY id")
+	rows, err := w.DB.Query("SELECT id, hub_id, name, role, color, theme, is_active FROM people ORDER BY id")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +67,7 @@ func people(t *testing.T, w *apitest.World) []row {
 	var found []row
 	for rows.Next() {
 		var r row
-		if err := rows.Scan(&r.hubID, &r.name, &r.role, &r.color, &r.theme, &r.isActive); err != nil {
+		if err := rows.Scan(&r.id, &r.hubID, &r.name, &r.role, &r.color, &r.theme, &r.isActive); err != nil {
 			t.Fatal(err)
 		}
 		found = append(found, r)
@@ -113,7 +118,7 @@ func countPeopleRequests(w *apitest.World) *int {
 
 func TestNoLogin401NotLoggedIn(t *testing.T) {
 	w := apitest.New(t)
-	r := w.Get(apitest.ParentsRoute)
+	r := w.Get(sources)
 	wantError(t, r, 401, "not_logged_in")
 	if got := r.Header.Get("WWW-Authenticate"); got != "Bearer" {
 		t.Fatalf("WWW-Authenticate = %q", got)
@@ -122,13 +127,13 @@ func TestNoLogin401NotLoggedIn(t *testing.T) {
 
 func TestUnknownToken401(t *testing.T) {
 	w := apitest.New(t)
-	wantStatus(t, w.Get(apitest.ParentsRoute, apitest.Bearer("tok-nobody")), 401)
+	wantStatus(t, w.Get(sources, apitest.Bearer("tok-nobody")), 401)
 }
 
 func TestChild403ParentsOnly(t *testing.T) {
 	w := apitest.New(t)
 	w.Hub.Add("Lea", "CHILD")
-	wantError(t, w.Get(apitest.ParentsRoute, apitest.Login("Lea")), 403, "parents_only")
+	wantError(t, w.Get(sources, apitest.Login("Lea")), 403, "parents_only")
 }
 
 func TestParentOkAndPersonRowHasHubColor(t *testing.T) {
@@ -147,47 +152,47 @@ func TestParentOkAndPersonRowHasHubColor(t *testing.T) {
 func TestNoAccess403(t *testing.T) {
 	w := apitest.New(t)
 	w.Hub.Add("Gast", "PARENT", fakehub.NoAccess())
-	wantError(t, w.Get(apitest.ParentsRoute, apitest.Login("Gast")), 403, "no_access")
+	wantError(t, w.Get(sources, apitest.Login("Gast")), 403, "no_access")
 }
 
 func TestHubDown503HubUnavailable(t *testing.T) {
 	w := apitest.New(t)
 	w.Hub.Down(true)
-	wantError(t, w.Get(apitest.ParentsRoute, apitest.Login(admin)), 503, "hub_unavailable")
+	wantError(t, w.Get(sources, apitest.Login(admin)), 503, "hub_unavailable")
 }
 
 func TestCookieChangeWithoutHeader403Csrf(t *testing.T) {
 	w := apitest.New(t)
-	body := map[string]string{"family_color": "#112233"}
-	for _, method := range []string{"POST", "PATCH", "DELETE"} {
-		wantError(t, w.Do(method, apitest.ChangeRoute, body, apitest.Cookie(admin, false)), 403, "csrf")
-	}
+	wantError(t, w.Do("PATCH", "/api/settings", colorBody, apitest.Cookie(admin, false)), 403, "csrf")
+	// Every change, before its body is read
+	wantError(t, w.Do("POST", sources, map[string]string{}, apitest.Cookie(admin, false)), 403, "csrf")
+	wantError(t, w.Do("DELETE", sources+"/1", nil, apitest.Cookie(admin, false)), 403, "csrf")
 	// A bearer login needs no header
-	wantStatus(t, w.Do("PATCH", apitest.ChangeRoute, body, apitest.Login(admin)), 200)
+	wantStatus(t, w.Do("PATCH", "/api/settings", colorBody, apitest.Login(admin)), 200)
 }
 
 func TestCookieChangeWithHeaderXRequestedWithPlannerOk(t *testing.T) {
 	w := apitest.New(t)
-	body := map[string]string{"family_color": "#112233"}
-	for _, method := range []string{"POST", "PATCH", "DELETE"} {
-		wantStatus(t, w.Do(method, apitest.ChangeRoute, body, apitest.Cookie(admin, true)), 200)
-	}
+	wantStatus(t, w.Do("PATCH", "/api/settings", colorBody, apitest.Cookie(admin, true)), 200)
+	// Past the check the routes answer as they do: a body that is no source, a source that is not there
+	wantStatus(t, w.Do("POST", sources, map[string]string{}, apitest.Cookie(admin, true)), 422)
+	wantError(t, w.Do("DELETE", sources+"/1", nil, apitest.Cookie(admin, true)), 404, "not_found")
 	// Another value of the header is none
 	wrong := apitest.Cookie(admin, false).With(apitest.Headers{"X-Requested-With": "inventory"})
-	wantError(t, w.Do("PATCH", apitest.ChangeRoute, body, wrong), 403, "csrf")
+	wantError(t, w.Do("PATCH", "/api/settings", colorBody, wrong), 403, "csrf")
 }
 
 func TestCookieReadNeedsNoHeader(t *testing.T) {
 	w := apitest.New(t)
-	wantStatus(t, w.Get(apitest.ParentsRoute, apitest.Cookie(admin, false)), 200)
+	wantStatus(t, w.Get(sources, apitest.Cookie(admin, false)), 200)
 }
 
 func TestPersonDroppedByHubBecomesInactive(t *testing.T) {
 	w := apitest.New(t)
 	w.Hub.Add("Noah", "CHILD")
-	w.Get(apitest.ParentsRoute, apitest.Login(admin))
+	w.Get(sources, apitest.Login(admin))
 	w.Hub.RemoveAccess("Noah")
-	w.Get(apitest.ParentsRoute, apitest.Login(admin))
+	w.Get(sources, apitest.Login(admin))
 	if personNamed(t, w, "Noah").isActive {
 		t.Fatal("Noah is still active")
 	}
@@ -197,27 +202,30 @@ func TestHubChangesFollow(t *testing.T) {
 	t.Run("rename", func(t *testing.T) {
 		w := apitest.New(t)
 		w.Hub.Add("Lea", "CHILD")
-		w.Get(apitest.ParentsRoute, apitest.Login(admin))
+		w.Get(sources, apitest.Login(admin))
 		w.Hub.Rename("Lea", "Lea M.")
-		w.Get(apitest.ParentsRoute, apitest.Login(admin))
+		w.Get(sources, apitest.Login(admin))
 		personNamed(t, w, "Lea M.")
 	})
 	t.Run("role", func(t *testing.T) {
 		w := apitest.New(t)
 		w.Hub.Add("Lea", "CHILD")
-		w.Get(apitest.ParentsRoute, apitest.Login(admin))
+		w.Get(sources, apitest.Login(admin))
 		w.Hub.SetRole("Lea", "PARENT")
-		wantStatus(t, w.Get(apitest.ParentsRoute, apitest.Login("Lea")), 200)
+		wantStatus(t, w.Get(sources, apitest.Login("Lea")), 200)
 	})
 }
 
 func TestUnknownHubRoleCountsAsChild(t *testing.T) {
 	w := apitest.New(t)
 	w.Hub.Add("Gast", "GUEST")
-	wantError(t, w.Get(apitest.ParentsRoute, apitest.Login("Gast")), 403, "parents_only")
-	// Python lists them through /api/people
-	found := personNamed(t, w, "Gast")
-	if !found.isActive || found.role != "CHILD" {
+	wantError(t, w.Get(sources, apitest.Login("Gast")), 403, "parents_only")
+	var listed []struct{ Name string }
+	w.Get("/api/people", apitest.Login(admin)).Decode(&listed)
+	if !slices.ContainsFunc(listed, func(p struct{ Name string }) bool { return p.Name == "Gast" }) {
+		t.Fatalf("people = %+v", listed)
+	}
+	if found := personNamed(t, w, "Gast"); !found.isActive || found.role != "CHILD" {
 		t.Fatalf("row = %+v", found)
 	}
 }
@@ -281,15 +289,38 @@ func TestThemeChangeInTheHubIsSeenAtOnce(t *testing.T) {
 func TestColourChangeInTheHubIsSeenAtOnce(t *testing.T) {
 	// A person picks another colour in the hub and opens the planner: their calendars show it without waiting for the
 	// people list's refresh interval (person colours design 2026-11-29). /api/me carries no colour, so the people
-	// list and the calendars stand for it: here the people row, which both read (calendars come with a later task)
+	// list and the calendars stand for it
 	w := apitest.New(t)
 	wantStatus(t, me(w, apitest.Login(admin)), 200)
+	w.AddCalendar(apitest.Fussball, apitest.Calendar{Person: int64(personNamed(t, w, admin).id)})
 	w.Hub.Edit(admin, func(p *hub.Person) { p.Color = "#e11d48" })
 	w.Client.Forget(nil)
 	wantStatus(t, me(w, apitest.Login(admin)), 200)
-	if got := personNamed(t, w, admin).color.String; got != "#e11d48" {
-		t.Fatalf("colour = %q", got)
+	if got := peopleColours(t, w); !slices.Equal(got, []string{"#e11d48"}) {
+		t.Fatalf("people colours = %v", got)
 	}
+	var shown []struct{ Color string }
+	w.Get("/api/calendars").Decode(&shown)
+	if len(shown) != 1 || shown[0].Color != "#e11d48" {
+		t.Fatalf("calendars = %+v", shown)
+	}
+}
+
+// peopleColours are the colours /api/people lists for Admin.
+func peopleColours(t *testing.T, w *apitest.World) []string {
+	t.Helper()
+	var listed []struct {
+		Name  string
+		Color *string
+	}
+	w.Get("/api/people", apitest.Login(admin)).Decode(&listed)
+	out := []string{}
+	for _, p := range listed {
+		if p.Name == admin && p.Color != nil {
+			out = append(out, *p.Color)
+		}
+	}
+	return out
 }
 
 func TestAColourThatDiffersDuringAnOutageKeepsThePersonIn(t *testing.T) {
@@ -382,8 +413,8 @@ func TestAColourSetBackIsSeenAtOnce(t *testing.T) {
 	w.Hub.Edit(admin, func(p *hub.Person) { p.Color = before })
 	w.Client.Forget(nil)
 	wantStatus(t, me(w, apitest.Login(admin)), 200)
-	if got := personNamed(t, w, admin).color.String; got != before {
-		t.Fatalf("colour = %q, want %q", got, before)
+	if got := peopleColours(t, w); !slices.Equal(got, []string{before}) {
+		t.Fatalf("colours = %v, want %q", got, before)
 	}
 }
 
@@ -523,8 +554,8 @@ func TestTheLastOfTwoHubSessionCookiesCounts(t *testing.T) {
 	both := func(first, second string) apitest.Headers {
 		return apitest.Headers{"Cookie": "hub_session=" + fakehub.Token(first) + "; hub_session=" + fakehub.Token(second)}
 	}
-	wantStatus(t, w.Get(apitest.ParentsRoute, both("nobody", admin)), 200)
-	wantStatus(t, w.Get(apitest.ParentsRoute, both(admin, "nobody")), 401)
+	wantStatus(t, w.Get(sources, both("nobody", admin)), 200)
+	wantStatus(t, w.Get(sources, both(admin, "nobody")), 401)
 }
 
 // A hub that stops answering just as someone's role changed is a 503, not an error 500 or a login on old data
