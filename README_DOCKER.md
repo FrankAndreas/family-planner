@@ -143,13 +143,11 @@ scripts/deploy-nas.sh
 `nas-update.sh` rolls back by itself if the new version doesn't get healthy, and finishes or undoes an update that was cut
 off (a power cut). Only when it says "THE ROLLBACK FAILED TOO", or leaves `db-backups/UNDO-FAILED.txt`, is it done by
 hand: it names the backup and the images from before. First **disable the scheduled task**, otherwise the next night
-installs the same version again. Then, with the image names it gives (or `:previous`; while `compose.yaml` still names
-`backend-go`, the kept image is `backend-go:previous`, so use `backend-go` in the first line below):
+installs the same version again. Then, with the image names it gives (or `:previous`):
 
 ```bash
 cd /volume1/docker/family-planner
 sudo docker tag ghcr.io/frankandreas/family-planner/backend:previous ghcr.io/frankandreas/family-planner/backend:latest
-# or, while compose.yaml names backend-go: …/backend-go:previous → …/backend-go:latest
 sudo docker tag ghcr.io/frankandreas/family-planner/frontend:previous ghcr.io/frankandreas/family-planner/frontend:latest
 sudo docker stop planner-backend
 # Only if the new version changed the database: put the backup from before the update back
@@ -165,30 +163,15 @@ sudo docker-compose up -d backend frontend
 
 ## The backend image is Go
 
-The backend was Python until December 2026 and is Go now: same API, same database file, same `compose.yaml`. CI
-publishes it under two names, `ghcr.io/frankandreas/family-planner/backend` and `…/backend-go` (the name of the trial),
-so a NAS that still says `backend-go` keeps getting updates. That name will be dropped: move the NAS to `backend`.
+The backend was Python until December 2026 and is Go now: same API, same database file, same `compose.yaml`. Its image
+is `ghcr.io/frankandreas/family-planner/backend`. During the trial it was `…/backend-go`; that name gets no updates any
+more, so a `compose.yaml` that still names it must say `backend` (then run `nas-update.sh`, not `docker compose up`,
+which doesn't pull and may start an old `backend:latest`, Python).
 
-### Moving the NAS to the name `backend`
-
-1. Wait until `main` is green after the merge, so `…/backend:latest` is the Go image.
-2. In `compose.yaml` on the NAS change only the image line of the `backend` part:
-   ```yaml
-       image: ghcr.io/frankandreas/family-planner/backend:latest
-   ```
-   Keep the healthcheck line (it fits both backends, also the last Python image of the way back below):
-   ```yaml
-         test: [ "CMD-SHELL", "planner healthcheck 2>/dev/null || python3 -c 'import urllib.request; urllib.request.urlopen(\"http://localhost:8000/health\")' 2>/dev/null || exit 1" ]
-   ```
-   and `GOMEMLIMIT=64MiB` under `environment`, and `stop_grace_period: 40s`.
-3. **Run `scripts/deploy-nas.sh` from the laptop** (or `nas-update.sh` on the NAS). It pulls the new name, backs up the
-   database, restarts and waits until the backend is healthy; it should end with "Update complete, backend healthy". The
-   script, not `docker compose up`: compose doesn't pull and may start an old `backend:latest` the NAS still has (Python).
-4. Check: `sudo docker exec planner-backend which planner` prints `/usr/local/bin/planner`, `sudo docker stats --no-stream
-   planner-backend` shows about 20 MiB, and the next morning `logs/update.log` ends with "Up to date".
-
-After that the `backend-go` name is no longer needed on the NAS (`sudo docker image rm
-ghcr.io/frankandreas/family-planner/backend-go:latest ghcr.io/frankandreas/family-planner/backend-go:previous`).
+The healthcheck line in `compose.yaml` fits both backends, also the last Python image of the way back below:
+```yaml
+      test: [ "CMD-SHELL", "planner healthcheck 2>/dev/null || python3 -c 'import urllib.request; urllib.request.urlopen(\"http://localhost:8000/health\")' 2>/dev/null || exit 1" ]
+```
 
 ### The database
 
