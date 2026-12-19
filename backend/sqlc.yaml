@@ -1,0 +1,17 @@
+version: "2"
+sql:
+  - engine: sqlite
+    schema: internal/db/schema.sql
+    queries: internal/db/queries
+    gen:
+      go:
+        package: q
+        emit_db_tags: true
+        out: internal/db/q
+        # Datetimes are stored as text (naive UTC); db.UTCTime reads and writes it
+        overrides:
+          - db_type: DATETIME
+            go_type: {import: github.com/frankandreas/family-planner/backend/internal/db, type: UTCTime}
+          - db_type: DATETIME
+            nullable: true
+            go_type: {import: github.com/frankandreas/family-planner/backend/internal/db, type: NullUTCTime}

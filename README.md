@@ -15,8 +15,8 @@ family-chore, family-meal-planner, ...), same stack and look. German by default,
   10 minutes (Google's feed itself may lag behind).
 - **Settings for parents:** add and remove sources, say whose each calendar is, colours, shown or hidden, and see when
   each source last updated. The login is the family hub's, asked through family-hub's client package
-  (`family-hub-client`, pinned to a commit in `backend/requirements.txt`); a login in its last week is renewed by one
-  trip through the hub.
+  (the hub client of family-hub's Go module, `github.com/frankandreas/family-hub/go` in `backend/go.mod`); a login in its
+  last week is renewed by one trip through the hub.
 - **Credentials stay secret:** secret addresses and app passwords are encrypted (AES-256-GCM) with a key of your own,
   never logged and never sent to a browser.
 - **Home only:** the planner answers nothing that comes through the Cloudflare tunnel.
@@ -30,16 +30,18 @@ Running it on the NAS: [README_DOCKER.md](README_DOCKER.md).
 ## Development
 
 ```bash
-python3 -m venv venv && venv/bin/pip install -r backend/requirements.txt -r tests/requirements.txt
-venv/bin/pytest                       # backend tests
+# The backend is Go and runs in Docker (scripts/go-dev.sh: a dev container; nothing is installed on the host)
+scripts/go-dev.sh go test ./...       # backend tests (also: go vet ./..., sqlc generate)
 mkdir -p secrets && head -c 32 /dev/urandom | base64 > secrets/enc_key
-ENC_KEY_FILE=../secrets/enc_key scripts/dev-backend.sh   # API on :8000, logins from a hub on :8086
+ENC_KEY_FILE=../secrets/enc_key scripts/dev-backend.sh   # API on 127.0.0.1:8000, logins from a hub on :8086
 cd frontend && npm install && npm run dev               # app on :5173, /api forwarded to :8000
 cd frontend && npm run lint && npm test                 # frontend checks
 # Browser tests: the hub runs from its Docker image (HUB_IMAGE, default ghcr.io/frankandreas/family-hub/backend:latest;
-# docker pull it for a newer hub), the backend from the Go image built here (PLANNER_IMAGE to use another)
-docker build -t family-planner-backend-go:local backend-go
+# docker pull it for a newer hub), the backend from the image built here (PLANNER_IMAGE to use another)
+docker build -t family-planner-backend:local backend
 cd e2e && npm install && npm test
+# The update script with real containers (about 20 minutes; scripts/test-nas-update.sh says more)
+scripts/test-nas-update.sh
 ```
 
 The repository is public: tests and docs use invented people and placeholders (`<domain>`, `<NAS_IP>`), never a real

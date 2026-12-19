@@ -2,8 +2,8 @@
 
 version: 2
 updates:
-  # Backend Python dependencies
-  - package-ecosystem: "pip"
+  # Backend Go modules
+  - package-ecosystem: "gomod"
     directory: "/backend"
     schedule:
       interval: "weekly"
@@ -23,30 +23,7 @@ updates:
       - "FrankAndreas"
     groups:
       # Minor and patch updates in one PR; majors still come one by one
-      pip-non-major:
-        update-types: ["minor", "patch"]
-
-  # Test-only Python dependencies
-  - package-ecosystem: "pip"
-    directory: "/tests"
-    schedule:
-      interval: "weekly"
-      day: "monday"
-    # Wait a few days after a release before proposing it
-    cooldown:
-      default-days: 3
-      semver-major-days: 7
-    labels:
-      - "dependencies"
-      - "backend"
-    commit-message:
-      prefix: "chore(tests)"
-      include: "scope"
-    assignees:
-      - "FrankAndreas"
-    groups:
-      # Minor and patch updates in one PR; majors still come one by one
-      pip-non-major:
+      gomod-non-major:
         update-types: ["minor", "patch"]
 
   # Frontend npm dependencies

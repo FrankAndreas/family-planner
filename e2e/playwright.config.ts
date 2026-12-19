@@ -4,7 +4,7 @@ import path from 'node:path';
 // The tests start their own family hub (the hub's Docker image, HUB_IMAGE: logins and people, Admin PIN 1111), backend
 // (the Go backend's Docker image, PLANNER_IMAGE; fresh SQLite database and key), frontend and a calendar feed on ports
 // of their own, so a dev server on 8000/5173 and its data are never touched. PLANNER_IMAGE: the backend's image
-// (default family-planner-backend-go:local: `docker build -t family-planner-backend-go:local backend-go` first, CI does).
+// (default family-planner-backend:local: `docker build -t family-planner-backend:local backend` first, CI does).
 // HUB_IMAGE: the hub's image (default ghcr.io/frankandreas/family-hub/backend:latest; `docker pull` it for a newer hub).
 export const BACKEND = 'http://localhost:8100';
 export const FRONTEND = 'http://localhost:3100';
@@ -22,7 +22,7 @@ const hubEnv: Record<string, string> = {
     // Plain http in the tests: a Secure cookie would never come back
     COOKIE_INSECURE: '1',
 };
-const plannerImage = process.env.PLANNER_IMAGE || 'family-planner-backend-go:local';
+const plannerImage = process.env.PLANNER_IMAGE || 'family-planner-backend:local';
 const plannerContainer = 'planner-e2e-backend';
 const plannerEnv: Record<string, string> = {
     DATABASE_URL: `sqlite:///${database}`,
