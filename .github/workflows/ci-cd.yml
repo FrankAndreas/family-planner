@@ -20,13 +20,9 @@ jobs:
     strategy:
       matrix:
         include:
-          # Registry paths must be lowercase; change these if the repository moves.
-          # The Go backend is published under both names: the NAS may still name backend-go (from the trial) until its
-          # compose.yaml says backend (README_DOCKER.md, "The backend image is Go")
+          # Registry paths must be lowercase; change these if the repository moves
           - component: backend
-            images: |
-              ghcr.io/frankandreas/family-planner/backend
-              ghcr.io/frankandreas/family-planner/backend-go
+            images: ghcr.io/frankandreas/family-planner/backend
           - component: frontend
             images: ghcr.io/frankandreas/family-planner/frontend
     steps:
