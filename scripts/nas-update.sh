@@ -4,7 +4,7 @@
 # Pulls the app images (backend, frontend) and, only if a newer image was published or the compose file names another
 # one, backs up the SQLite database, recreates the app containers and waits until the backend is healthy. If it doesn't
 # get healthy, the previous images and the database from just before are put back (rollback). That also works from the
-# Python to the Go backend (README_DOCKER.md, "Trying the Go backend"). Not the other way: once the Go backend has opened
+# Python to the Go backend. Not the other way: once the Go backend has opened
 # the database (schema 0003), the Python one can't, so an update from the Go image back to the Python one is rolled back,
 # too. The way back to Python is the backup from before the move (data/backups/planner-before-migration-*.db).
 # An update that was cut off (a power cut) is finished or undone by the next run. Without a new image it only checks that
@@ -268,7 +268,7 @@ wait_healthy() {
         # is asked, too
         if [ "$docker_says" = healthy ] || { { [ "$docker_says" != starting ] || [ -n "$late" ]; } && backend_answers; }; then
             if frontend_answers; then
-                [ "$docker_says" = healthy ] || log "The backend answers that it is healthy, but Docker says \"$docker_says\": the healthcheck in $compose_file doesn't fit it (README_DOCKER.md, \"Trying the Go backend\")"
+                [ "$docker_says" = healthy ] || log "The backend answers that it is healthy, but Docker says \"$docker_says\": the healthcheck in $compose_file doesn't fit it (README_DOCKER.md, \"The backend image is Go\")"
                 return 0
             fi
             status="backend: healthy, but the frontend doesn't lead to it"
@@ -292,7 +292,7 @@ needs_update() {
 
 # Writes a backup to stdout: a consistent copy, also while the backend is writing. The backend has a command for it
 # ("planner backup"); in an installation that still runs the former Python backend, or went back to it (README_DOCKER.md,
-# "Trying the Go backend"), its Python makes the copy. The container's sh looks which of the two it has.
+# "The backend image is Go"), its Python makes the copy. The container's sh looks which of the two it has.
 backup_sqlite() {
     # shellcheck disable=SC2016  # $0 (the Python code) is expanded by the container's sh
     backend_sh 'if command -v planner >/dev/null 2>&1; then exec planner backup -; else exec python3 -c "$0"; fi' '
@@ -704,7 +704,7 @@ log "Updating:${changed:- (forced)}"
 runs_go() { docker image inspect -f '{{json .Config.Entrypoint}}' "$1" 2>/dev/null | grep -q planner; }
 if [ -n "$backend_changes" ] && [ -n "$backend_cid" ] && runs_go "$(docker inspect -f '{{.Image}}' "$backend_cid")" \
     && ! runs_go "$backend_image"; then
-    back_to_python="The Go backend has moved the database to schema 0003, which the Python backend can't open: this change of $backend_image will not get healthy and is undone. To go back to Python, restore data/backups/planner-before-migration-*.db (everything entered since then is lost; README_DOCKER.md, \"Trying the Go backend\")"
+    back_to_python="The Go backend has moved the database to schema 0003, which the Python backend can't open: this change of $backend_image will not get healthy and is undone. To go back to Python, restore data/backups/planner-before-migration-*.db (everything entered since then is lost; README_DOCKER.md, \"The backend image is Go\")"
     log "WARNING: $back_to_python"
 fi
 

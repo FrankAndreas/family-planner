@@ -3,8 +3,9 @@
 # wrong, and nights without news. Each case looks at the running image, the people in the database and the exit code.
 #   scripts/test-nas-update.sh [case...]      (default: all; the names are at the end of this file)
 # PART=2/3: only the second of three parts (they can run at once, each with a PORT of its own; all take about 20 minutes).
-# GO_IMAGE: the Go backend's image to use instead of building it (backend-go/Dockerfile); PYTHON_IMAGE: the Python one's
-# instead of building it (backend/Dockerfile); NAS_UPDATE: another script to test;
+# GO_IMAGE: the Go backend's image to use instead of building it (backend/Dockerfile); PYTHON_IMAGE: the Python one's
+# (default the last one published, ghcr.io/frankandreas/family-planner/backend:sha-62b05cd, pulled if it isn't here);
+# NAS_UPDATE: another script to test;
 # COMPOSE_V1=1: with docker-compose 1.29 (from its Docker image), as on an older DSM, instead of "docker compose". It can't
 # replace containers on Docker 25 or newer, so this needs an older one, such as the image docker:20.10-dind.
 #
@@ -56,8 +57,11 @@ take() { # <name> <image given or empty> <folder with the Dockerfile to build, f
     if [ -n "$2" ]; then docker tag "$2" "$run/$1"; else docker build -q -t "$run/$1" "$root/$3" >/dev/null; fi
 }
 echo "== Images"
-take python "${PYTHON_IMAGE:-}" backend
-take go "${GO_IMAGE:-}" backend-go
+# The Python backend is gone from the repository; its last image stays the way back (README_DOCKER.md)
+python_image="${PYTHON_IMAGE:-ghcr.io/frankandreas/family-planner/backend:sha-62b05cd}"
+docker image inspect "$python_image" >/dev/null 2>&1 || docker pull -q "$python_image" >/dev/null
+take python "$python_image" -
+take go "${GO_IMAGE:-}" backend
 # The frontend's nginx with its real settings, without the page
 nginx="$(sed -n 's/^FROM \(nginx[^ ]*\).*/\1/p' "$root/frontend/Dockerfile")"
 mkdir "$tmp/nginx"
@@ -99,7 +103,7 @@ EOF
 done
 
 # --- the healthcheck -------------------------------------------------------------------------------------------------
-# The repository's compose file and README_DOCKER.md give the line that fits both backends ("Trying the Go backend"),
+# The repository's compose file and README_DOCKER.md give the line that fits both backends ("The backend image is Go"),
 # which these cases use as the installations do
 both_test=$(grep -o 'test: \[ "CMD-SHELL", "planner healthcheck .*' "$root/README_DOCKER.md" || true)
 if [ -z "$both_test" ] || ! grep -qF "$both_test" "$root/docker-compose.yml"; then
@@ -319,6 +323,22 @@ python_to_go() {
     same "the next night: exit code" "$code" 0
     says "Up to date"
     same "the next night: no restart" "$(restarts)" "$before"
+}
+
+go_renamed_to_backend() { # the NAS moves from the trial's name to backend, which is the same Go image now
+    start go backend-go
+    publish go backend
+    name_image backend
+    update
+    same "exit code" "$code" 0
+    backend_is go
+    same "people" "$(people)" "Annika"
+    untouched
+    same "the schema version" "$(schema_stored)" 0003
+    same "Docker's healthcheck" "$(container backend '{{.State.Health.Status}}')" healthy
+    update
+    same "the next night: exit code" "$code" 0
+    says "Up to date"
 }
 
 python_to_broken_go() {
@@ -983,7 +1003,7 @@ networks:
         localhost:5000/planner/backend:previous localhost:5000/planner/backend:previous)"
 }
 
-all="wanted_images python_to_go go_backup_fails python_to_broken_go python_to_wrecking_go go_to_python crashing_go_replaced
+all="wanted_images python_to_go go_renamed_to_backend go_backup_fails python_to_broken_go python_to_wrecking_go go_to_python crashing_go_replaced
     go_to_broken_go nothing_new cut_off_backup cut_off_second_backup failed_restore closed_terminal
     cut_off_before_the_new_version cut_off_update cut_off_after_the_restore cut_off_but_healthy cut_off_without_the_backup
     cut_off_and_stopped_later cut_off_while_undoing copy_of_a_damaged_database no_copy_possible cut_off_frontend_update
