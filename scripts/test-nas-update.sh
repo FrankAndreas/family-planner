@@ -82,7 +82,7 @@ RUN echo "no nginx setting" > /etc/nginx/conf.d/default.conf
 USER nginx
 EOF
 # Go backends that never get healthy: "rename" changes a person and then answers on another port, "wreck" overwrites the
-# database, "crash" ends at once
+# database, "crash" ends at once, "hang" runs without answering
 mkdir "$tmp/broken"
 cat > "$tmp/broken/broken.sh" <<'EOF'
 file="${DATABASE_URL#sqlite:///}"
@@ -91,9 +91,10 @@ case "$1" in
     rename) change 's/Annika/Kaputt/g'; exec planner serve --port 8009 ;;
     wreck) change '$_ = "x" x length'; exec sleep 600 ;;
     crash) exit 1 ;;
+    hang) exec sleep 600 ;;
 esac
 EOF
-for how in rename wreck crash; do
+for how in rename wreck crash hang; do
     docker build -q -t "$run/go-$how" -f - "$tmp/broken" >/dev/null <<EOF
 FROM $run/go
 COPY broken.sh /broken.sh
@@ -158,6 +159,8 @@ case "$fault:$called" in
     # A copy cut off without an error: in the first backup, or in the one from the stopped backend
     cut-backup:*" exec "*backup*) (real "$@") | head -c 20000; exit 0 ;;
     cut-second-backup:"docker run "*backup*) (real "$@") | head -c 20000; exit 0 ;;
+    # The backend ends while the first backup is made in its container, which Docker reports by the exit code alone
+    exec-dies:"docker exec "*backup*) head -c 5000 /dev/zero; exit 137 ;;
     restore-fails:*"planner restore -"*) cat >/dev/null; echo "made to fail" >&2; exit 1 ;;
     # Someone is added after the first backup
     late-write:"docker stop "*) "$tmp/late-write" >&2 ;;
@@ -240,6 +243,10 @@ except sqlite3.OperationalError:
 name_image() { sed -i "s|image: $run/backend.*|image: $run/$1:latest|" "$app/compose.yaml"; } # in the compose file
 publish() { docker tag "$run/$1" "$run/$2:latest"; } # <image> <name>: the name stands for this image now
 
+until_healthy() { # as at night: the script makes the first backup in the container of a healthy backend only
+    local tries=0
+    until [ "$(container backend '{{.State.Health.Status}}')" = healthy ] || [ $((tries += 1)) -gt 60 ]; do sleep 0.5; done
+}
 start() { # <image> <name>: the planner with this backend image under this name, Annika in it, and nothing updated yet
     echo "   - starting with $1"
     remove_containers
@@ -261,6 +268,7 @@ start() { # <image> <name>: the planner with this backend image under this name,
     people >/dev/null
     "$tmp/add-person" Annika || { docker logs --tail 40 "$run-backend" >&2; exit 1; }
     others="$(owned)"
+    until_healthy
 }
 owned() { # everything in the data folder that no update may touch: content, owner and mode; of the database the latter two
     (cd "$app/data" && sha256sum other.txt && stat -c '%n %u:%g %a' . planner.db other.txt)
@@ -422,6 +430,18 @@ go_backup_fails() { # Go can't make its backup from before the move (here: data/
     same "no backup of Go's was made" "$(migration_copies)" 0
     same "the file in the way is still there" "$(cat "$app/data/backups")" "not a folder"
     rm -f "$app/data/backups"
+    untouched
+}
+
+backend_ends_during_the_backup() { # one that keeps crashing is up for moments: the backup isn't made in its container
+    start go backend-go
+    publish go-hang backend-go
+    compose up -d >/dev/null 2>&1
+    publish go backend-go
+    update exec-dies
+    same "exit code" "$code" 0
+    backend_is go
+    same "people" "$(people)" "Annika"
     untouched
 }
 
@@ -1009,7 +1029,8 @@ all="wanted_images python_to_go go_renamed_to_backend go_backup_fails python_to_
     cut_off_and_stopped_later cut_off_while_undoing copy_of_a_damaged_database no_copy_possible cut_off_frontend_update
     marker_that_stays help_text
     backend_that_does_not_stop full_disk broken_frontend planner_down_and_no_update compose_file_with_a_mistake
-    two_at_once stale_lock only_the_frontend older_compose_file"
+    two_at_once stale_lock only_the_frontend older_compose_file
+    backend_ends_during_the_backup"
 # shellcheck disable=SC2046  # names, split on purpose
 [ $# -gt 0 ] || set -- $(tr -s ' \n' '\n' <<<"$all" | awk -v part="${PART:-1/1}" 'BEGIN { split(part, p, "/") } NR % p[2] == p[1] % p[2]')
 for name in "$@"; do
