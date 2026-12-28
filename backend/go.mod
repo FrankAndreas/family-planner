@@ -10,7 +10,7 @@ require github.com/mattn/go-sqlite3 v1.14.55
 
 require (
 	github.com/emersion/go-ical v0.0.0-20261112170022-46c5b53a1723
-	github.com/frankandreas/family-hub/go v0.2.0
+	github.com/frankandreas/family-hub/go v0.3.0
 )
 
 require github.com/teambition/rrule-go v1.8.2 // indirect
