@@ -37,7 +37,7 @@ about 80 MB.
    **Keep a copy outside the NAS.** Without it, a restored database can't read its stored addresses and passwords
    (each source then shows "Der gespeicherte Zugang lässt sich nicht lesen" until it is entered again). Without the
    file the backend doesn't start, and its log says why.
-4. **Create `.env`:**
+4. **Create `.env`** (`.env.example` in the repo explains every setting):
    ```bash
    printf 'PUID=1031\nPGID=100\nPORT=8090\nHUB_URL=http://<NAS_IP>:8086\nHUB_PUBLIC_URL=https://home.local.<domain>\nHUB_APP_KEY=kalender\nALLOWED_HOSTS=kalender.local.<domain>,<NAS_IP>\n' | sudo tee .env
    sudo chmod 600 .env
